@@ -103,7 +103,7 @@ function measure() {
       ? 16
       : 14.75
   const more = height(g.querySelector('.more')) || 12.5
-  // Desktop shows the shift code at the bottom of the cell (hidden on phones: 0)
+  // The shift code at the bottom of the cell
   const code = height(g.querySelector('.code'))
   // Small tolerance so rounding never drops a line that fits
   const lines = (h: number) => Math.max(0, Math.floor((h + 0.5) / line))
@@ -185,10 +185,6 @@ watch(
         @click="emit('select', d.key)"
       >
         <span class="flex w-full items-center">
-          <!-- Phones: the shift code shares the top row, leaving room for titles -->
-          <span v-if="d.shift" class="pl-0.5 text-[11px] font-bold sm:hidden">{{
-            d.shift.code
-          }}</span>
           <span
             class="ml-auto inline-flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold"
             :class="[
@@ -221,7 +217,7 @@ watch(
         >
         <span
           v-if="d.shift"
-          class="code mt-auto self-center pb-0.5 text-2xl font-bold max-sm:hidden"
+          class="code mt-auto self-center text-lg leading-tight font-bold sm:pb-0.5 sm:text-2xl"
           :title="shiftName(d.shift)"
           >{{ d.shift.code }}</span
         >

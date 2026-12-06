@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { dateKey } from '@/lib/date'
 import { useCalendarStore } from '@/stores/calendar'
 import { personById } from '@/lib/people'
@@ -13,6 +13,8 @@ const props = defineProps<{
   selected: string | null
   /** 'fill': taps stamp shifts, so there is no selection to show */
   mode: 'view' | 'fill'
+  /** Stretch the rows to fill the available height (no day agenda below) */
+  expand?: boolean
 }>()
 const emit = defineEmits<{ select: [date: string]; swipe: [dir: 1 | -1] }>()
 const store = useCalendarStore()
@@ -51,11 +53,68 @@ const days = computed(() => {
       events,
       label,
     }
+  }).map((d) => {
+    // Show as many titles as fit; when some don't, the last line becomes "+N"
+    const cap = d.shift ? capacity.value.withShift : capacity.value.base
+    const shown = d.events.length <= cap.all ? d.events : d.events.slice(0, cap.withMore)
+    return { ...d, shown, more: d.events.length - shown.length }
   })
 })
 
 const grid = ref<HTMLElement>()
 useHorizontalSwipe(grid, (dir) => emit('swipe', dir))
+
+/**
+ * How many event titles a cell has room for: all of them, or fewer plus the
+ * (shorter) "+N" line. Only measured when the rows have a fixed height
+ * (expand): otherwise rows grow with their content and measuring would feed
+ * back into itself, so a fixed 3 lines applies.
+ */
+type Fit = { all: number; withMore: number }
+const FIXED: Fit = { all: 3, withMore: 2 }
+const capacity = ref<{ base: Fit; withShift: Fit }>({ base: FIXED, withShift: FIXED })
+
+function measure() {
+  const g = grid.value
+  const cell = g?.querySelector<HTMLElement>('.cell')
+  if (!props.expand || !g || !cell?.firstElementChild) {
+    capacity.value = { base: FIXED, withShift: FIXED }
+    return
+  }
+  const height = (el: Element | null) => (el ? el.getBoundingClientRect().height : 0)
+  const cs = getComputedStyle(cell)
+  const room =
+    cell.clientHeight -
+    parseFloat(cs.paddingTop) -
+    parseFloat(cs.paddingBottom) -
+    height(cell.firstElementChild)
+  // Exact (fractional) heights; fall back to the phone/desktop sizes when none is rendered
+  const desktop = matchMedia('(width >= 40rem)').matches
+  const event = g.querySelector('.event')
+  const line = event
+    ? height(event) + parseFloat(getComputedStyle(event).marginTop)
+    : desktop
+      ? 16
+      : 14.75
+  const more = height(g.querySelector('.more')) || 12.5
+  // Desktop shows the shift code at the bottom of the cell (hidden on phones: 0)
+  const code = height(g.querySelector('.code'))
+  // Small tolerance so rounding never drops a line that fits
+  const lines = (h: number) => Math.max(0, Math.floor((h + 0.5) / line))
+  const fit = (h: number): Fit => ({ all: lines(h), withMore: Math.max(1, lines(h - more)) })
+  const next = { base: fit(room), withShift: fit(room - code) }
+  if (JSON.stringify(next) !== JSON.stringify(capacity.value)) capacity.value = next
+}
+
+let observer: ResizeObserver | undefined
+onMounted(() => {
+  observer = new ResizeObserver(() => measure())
+  if (grid.value) observer.observe(grid.value)
+})
+onBeforeUnmount(() => observer?.disconnect())
+// flush 'post': measure right after the DOM updates, so the new event counts land in
+// the same render (and in the same view-transition snapshot) as the layout change
+watch(() => [props.expand, props.month, store.events.length], measure, { flush: 'post' })
 
 // Slide the new month in from the side it comes from
 watch(
@@ -76,7 +135,7 @@ watch(
 </script>
 
 <template>
-  <div class="flex flex-col">
+  <div class="month-grid flex flex-col" :class="expand && 'min-h-0 flex-1'">
     <div
       class="grid grid-cols-7 text-center text-xs font-semibold text-gray-500"
       aria-hidden="true"
@@ -87,19 +146,33 @@ watch(
     <div
       ref="grid"
       class="month grid grid-cols-7 gap-px overflow-hidden border-y border-gray-200 bg-gray-200 sm:rounded-xl sm:border-x"
-      :class="mode === 'fill' && 'outline-2 -outline-offset-2 outline-gray-900 sm:outline-offset-0'"
+      :class="[
+        mode === 'fill' && 'outline-2 -outline-offset-2 outline-gray-900 sm:outline-offset-0',
+        expand && 'flex-1 auto-rows-fr',
+      ]"
     >
       <button
         v-for="d in days"
         :key="d.key"
+        :data-date="d.key"
         type="button"
         class="cell relative flex min-h-16 flex-col items-stretch overflow-hidden p-0.5 sm:min-h-24 sm:p-1"
         :class="[
-          d.inMonth ? '' : 'opacity-40',
-          d.shift ? '' : 'bg-white',
+          d.inMonth ? '' : 'outside',
+          d.shift ? '' : d.inMonth ? 'bg-white' : 'bg-gray-100',
           mode === 'view' && selected === d.key ? 'selected' : '',
         ]"
-        :style="d.shift ? { backgroundColor: d.shift.bg, color: d.shift.fg } : undefined"
+        :style="{
+          // Each day morphs on its own when the grid changes height (see main.css)
+          viewTransitionName: `day-${d.key}`,
+          ...(d.shift && {
+            // Other months: the shift colour faded towards the grid's grey
+            backgroundColor: d.inMonth
+              ? d.shift.bg
+              : `color-mix(in srgb, ${d.shift.bg} 40%, var(--color-gray-200))`,
+            color: d.shift.fg,
+          }),
+        }"
         :aria-label="d.label"
         :aria-current="d.isToday ? 'date' : undefined"
         :aria-pressed="mode === 'view' ? selected === d.key : undefined"
@@ -122,9 +195,9 @@ watch(
 
         <!-- Titles for a glance at the month; the person shows as a coloured edge (phones) or avatar -->
         <span
-          v-for="e in d.events.slice(0, 2)"
+          v-for="e in d.shown"
           :key="e.id"
-          class="event mt-px flex items-center gap-1 overflow-hidden rounded-sm bg-white/75 pr-0.5 text-[10px] leading-snug whitespace-nowrap text-gray-900 sm:bg-transparent sm:text-xs sm:leading-tight"
+          class="event mt-px flex items-center gap-1 overflow-hidden text-[10px] leading-snug font-medium whitespace-nowrap text-gray-900 sm:text-xs sm:leading-tight sm:font-normal"
           :style="{ '--person': e.person?.color ?? 'var(--color-gray-400)' }"
         >
           <PersonAvatar
@@ -137,14 +210,12 @@ watch(
           }}</span>
           <span class="min-w-0 overflow-hidden sm:text-ellipsis">{{ e.title }}</span>
         </span>
-        <span
-          v-if="d.events.length > 2"
-          class="px-0.5 text-[10px] leading-tight font-semibold opacity-70"
-          >+{{ d.events.length - 2 }}</span
+        <span v-if="d.more" class="more px-0.5 text-[10px] leading-tight font-semibold opacity-70"
+          >+{{ d.more }}</span
         >
         <span
           v-if="d.shift"
-          class="mt-auto self-center pb-0.5 text-2xl font-bold max-sm:hidden"
+          class="code mt-auto self-center pb-0.5 text-2xl font-bold max-sm:hidden"
           :title="shiftName(d.shift)"
           >{{ d.shift.code }}</span
         >
@@ -163,15 +234,20 @@ watch(
 .cell {
   transition: background-color 0.15s ease-out;
 }
+/* Days of other months: dim the content, not the cell (a view-transition snapshot
+   drops the cell's own opacity, so it would flash white while the grid morphs) */
+.outside > * {
+  opacity: 0.4;
+}
 .cell:active {
   scale: none;
   filter: brightness(0.95);
 }
-/* Phones: a coloured left edge marks whose plan it is (grey: together) */
+/* Phones: a thin coloured stripe marks whose plan it is (grey: together) */
 @media (width < 40rem) {
   .event {
-    border-left: 3px solid var(--person);
-    padding-left: 0.125rem;
+    border-left: 2px solid var(--person);
+    padding-left: 3px;
   }
 }
 .selected {

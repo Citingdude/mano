@@ -2,8 +2,12 @@
  * Light dismiss for `<dialog closedby="any">` in browsers without `closedby` (Safari).
  * Checks the pointer position rather than event.target, because the dialog itself is the
  * target for clicks on its own padding. Press and release must both be outside.
+ * `dismiss` closes the dialog; pass an animated close to keep the exit animation.
  */
-export function polyfillClosedBy(dialog: HTMLDialogElement) {
+export function polyfillClosedBy(
+  dialog: HTMLDialogElement,
+  dismiss: () => void = () => dialog.close(),
+) {
   if ('closedBy' in HTMLDialogElement.prototype) return
 
   const outside = (e: PointerEvent) => {
@@ -15,6 +19,6 @@ export function polyfillClosedBy(dialog: HTMLDialogElement) {
     pressedOutside = outside(e)
   })
   dialog.addEventListener('pointerup', (e) => {
-    if (pressedOutside && outside(e)) dialog.close()
+    if (pressedOutside && outside(e)) dismiss()
   })
 }

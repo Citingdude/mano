@@ -32,3 +32,77 @@ h3 {
     scale: 0.97;
   }
 }
+
+/*
+ * Opening/closing a day's details (HomeView runs it as a view transition): the grid
+ * morphs to its new height, the details slide up from below. Global on purpose:
+ * ::view-transition-* pseudo-elements can't be targeted from scoped styles.
+ */
+.month-grid {
+  view-transition-name: month-grid;
+}
+.day-agenda {
+  view-transition-name: day-agenda;
+}
+/* Every day cell moves and resizes on its own: the grid visibly shrinks and grows */
+.cell {
+  view-transition-class: day;
+}
+/* Its own layer, kept above the details, whose snapshot may reach below the fold */
+.bottom-bar {
+  view-transition-name: bottom-bar;
+}
+::view-transition-group(bottom-bar) {
+  z-index: 1;
+}
+
+::view-transition-group(*) {
+  animation-duration: 0.3s;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* The page behind stays usable; the transition is short and only decorative */
+::view-transition {
+  pointer-events: none;
+}
+
+/* Grid and days: keep the snapshots unscaled and top-aligned, so numbers and titles
+   don't stretch while a cell changes height. No crossfade: the new snapshot sits opaque
+   on the old one, so the grid's grey never shows through a half-faded cell. */
+::view-transition-old(month-grid),
+::view-transition-new(month-grid),
+::view-transition-old(.day),
+::view-transition-new(.day) {
+  height: 100%;
+  object-fit: none;
+  object-position: top;
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* Details: slide up when a day opens, down when it closes; crossfade when switching days */
+::view-transition-new(day-agenda):only-child {
+  animation: agenda-in 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+::view-transition-old(day-agenda):only-child {
+  animation: agenda-out 0.15s ease-in both;
+}
+@keyframes agenda-in {
+  from {
+    opacity: 0;
+    translate: 0 2rem;
+  }
+}
+@keyframes agenda-out {
+  to {
+    opacity: 0;
+    translate: 0 2rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

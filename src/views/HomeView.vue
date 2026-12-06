@@ -1,26 +1,48 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import MonthGrid from '@/components/MonthGrid.vue'
 import ShiftPalette from '@/components/ShiftPalette.vue'
 import DayAgenda from '@/components/DayAgenda.vue'
-import DaySheet from '@/components/DaySheet.vue'
+import PlanSheet from '@/components/PlanSheet.vue'
+import ShiftSheet from '@/components/ShiftSheet.vue'
+import type { CalendarEvent } from '@/lib/types'
 import DataMenu from '@/components/DataMenu.vue'
 import { dateKey } from '@/lib/date'
+import { viewTransition } from '@/lib/motion'
 import { useCalendarStore } from '@/stores/calendar'
 
 const store = useCalendarStore()
 const now = new Date()
 const today = dateKey(now)
 const month = ref(new Date(now.getFullYear(), now.getMonth(), 1))
-const selected = ref(today)
+/** The day whose agenda shows below the grid; none by default, so the month fills the screen */
+const selected = ref<string | null>(null)
 
 /** Quick fill mode: taps on days stamp a shift instead of selecting the day */
 const filling = ref(false)
 const stamp = ref<string | null>(null)
 const nudge = ref(0)
 
-/** The day sheet, when open */
-const sheet = ref<{ date: string; focusAdd?: boolean; editId?: string } | null>(null)
+/** The open sheet, if any: a plan to add or edit, or the shift picker */
+const sheet = ref<
+  { kind: 'plan'; date: string; eventId?: string } | { kind: 'shift'; date: string } | null
+>(null)
+
+/** The plan just deleted, offered for undo for a few seconds */
+const removed = ref<CalendarEvent | null>(null)
+let removedTimer: ReturnType<typeof setTimeout> | undefined
+
+function onRemoved(e: CalendarEvent) {
+  removed.value = e
+  clearTimeout(removedTimer)
+  removedTimer = setTimeout(() => (removed.value = null), 6000)
+}
+
+function undoRemove() {
+  if (removed.value) store.restoreEvent(removed.value)
+  removed.value = null
+  clearTimeout(removedTimer)
+}
 
 const monthLabel = computed(() =>
   month.value.toLocaleDateString('nl-BE', { month: 'long', year: 'numeric' }),
@@ -32,11 +54,10 @@ const isThisMonth = computed(
 
 const monthOf = (key: string) => key.slice(0, 7)
 
-/** Shows a month and keeps the selection inside it: today if it's there, else the 1st. */
-function showMonth(d: Date, select?: string) {
+/** Shows a month; the selection only survives when a day in it is given. */
+function showMonth(d: Date, select: string | null = null) {
   month.value = new Date(d.getFullYear(), d.getMonth(), 1)
-  const key = dateKey(month.value)
-  selected.value = select ?? (monthOf(today) === monthOf(key) ? today : key)
+  selected.value = select
 }
 
 function shift(months: number) {
@@ -44,9 +65,21 @@ function shift(months: number) {
   showMonth(new Date(d.getFullYear(), d.getMonth() + months, 1))
 }
 
+/** Back to this month; jumps the open agenda to today, if one is open */
 function goToday() {
-  showMonth(now, today)
+  showMonth(now, selected.value ? today : null)
 }
+
+function closeDay() {
+  selected.value = null
+}
+
+// Esc closes the day (the sheet handles its own Esc)
+function onKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape' && !e.defaultPrevented && !sheet.value && !filling.value) closeDay()
+}
+onMounted(() => window.addEventListener('keydown', onKeydown))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
 function onSelect(date: string) {
   if (filling.value) {
@@ -59,12 +92,35 @@ function onSelect(date: string) {
   if (monthOf(date) !== monthOf(dateKey(month.value))) {
     showMonth(new Date(`${date}T00:00:00`), date)
   } else if (date === selected.value) {
-    // A second tap on the selected day opens it
-    sheet.value = { date }
+    // A second tap on the selected day closes it again
+    closeDay()
   } else {
     selected.value = date
   }
 }
+
+/**
+ * What the layout shows. It follows `selected` and `filling` through a view
+ * transition, so the grid morphs to its new height while the day details slide
+ * in or out. A month change applies at once: the grid has its own slide for that.
+ */
+const layout = reactive({ selected: null as string | null, filling: false })
+
+watch([selected, filling, month], ([sel, fill, m], [prevSel, , prevMonth]) => {
+  // Closing from inside the details (✕, Esc) would drop focus: hand it to the day
+  const refocus =
+    !sel && prevSel && document.activeElement?.closest('[data-day-agenda]') ? prevSel : null
+  const apply = () => {
+    layout.selected = sel
+    layout.filling = fill
+  }
+  const transition = m !== prevMonth ? (apply(), null) : viewTransition(apply)
+  if (refocus) {
+    const focusDay = () => document.querySelector<HTMLElement>(`[data-date="${refocus}"]`)?.focus()
+    if (transition) transition.updateCallbackDone.then(focusDay)
+    else requestAnimationFrame(focusDay)
+  }
+})
 
 watch(filling, (on) => {
   if (!on) {
@@ -101,7 +157,7 @@ watch(filling, (on) => {
       <button
         type="button"
         class="min-h-9 rounded-full border border-gray-300 px-3 text-sm font-semibold"
-        :class="isThisMonth && selected === today && 'invisible'"
+        :class="isThisMonth && (!selected || selected === today) && 'invisible'"
         @click="goToday"
       >
         Vandaag
@@ -109,29 +165,82 @@ watch(filling, (on) => {
       <DataMenu />
     </header>
 
-    <main class="min-h-0 flex-1 overflow-y-auto overscroll-contain sm:px-2">
+    <main class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain sm:px-2">
       <MonthGrid
         :month="month"
-        :selected="selected"
-        :mode="filling ? 'fill' : 'view'"
+        :selected="layout.selected"
+        :mode="layout.filling ? 'fill' : 'view'"
+        :expand="layout.filling || !layout.selected"
         @select="onSelect"
         @swipe="shift"
       />
       <DayAgenda
-        v-if="!filling"
-        :date="selected"
-        @open="(o) => (sheet = { date: selected, ...o })"
+        v-if="!layout.filling && layout.selected"
+        :date="layout.selected"
+        @plan="(id) => (sheet = { kind: 'plan', date: selected as string, eventId: id })"
+        @shift="sheet = { kind: 'shift', date: selected as string }"
+        @close="closeDay"
       />
     </main>
 
-    <ShiftPalette v-model:active="filling" v-model:stamp="stamp" :nudge="nudge" />
+    <ShiftPalette
+      class="bottom-bar"
+      v-model:active="filling"
+      v-model:stamp="stamp"
+      :nudge="nudge"
+    />
 
-    <DaySheet
-      v-if="sheet"
+    <!-- Undo for a deleted plan -->
+    <div
+      class="pointer-events-none fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-20 flex justify-center px-4"
+      aria-live="polite"
+    >
+      <Transition name="toast">
+        <div
+          v-if="removed"
+          class="pointer-events-auto flex max-w-sm min-w-0 items-center gap-2 rounded-xl bg-gray-900 py-1 pr-1 pl-4 text-sm text-white shadow-lg"
+        >
+          <span class="min-w-0 flex-1 truncate">‘{{ removed.title }}’ verwijderd</span>
+          <button
+            type="button"
+            class="min-h-11 shrink-0 rounded-lg px-3 font-semibold text-amber-300 active:bg-white/10"
+            @click="undoRemove"
+          >
+            Ongedaan maken
+          </button>
+        </div>
+      </Transition>
+    </div>
+
+    <PlanSheet
+      v-if="sheet?.kind === 'plan'"
+      :key="sheet.eventId ?? 'new'"
       :date="sheet.date"
-      :focus-add="sheet.focusAdd"
-      :edit-id="sheet.editId"
+      :event-id="sheet.eventId"
+      @removed="onRemoved"
       @close="sheet = null"
     />
+    <ShiftSheet v-else-if="sheet?.kind === 'shift'" :date="sheet.date" @close="sheet = null" />
   </div>
 </template>
+
+<style scoped>
+/* Undo notice: rise and fade in, sink and fade out */
+.toast-enter-active {
+  transition:
+    opacity 0.2s ease-out,
+    translate 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.toast-leave-active {
+  transition:
+    opacity 0.15s ease-in,
+    translate 0.15s ease-in;
+}
+.toast-enter-from,
+.toast-leave-to {
+  opacity: 0;
+  @media (prefers-reduced-motion: no-preference) {
+    translate: 0 1rem;
+  }
+}
+</style>

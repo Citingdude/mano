@@ -7,8 +7,12 @@ import PersonAvatar from './PersonAvatar.vue'
 
 const props = defineProps<{ date: string }>()
 const emit = defineEmits<{
-  /** Open the day sheet: to add a plan, to edit one (its id), or just the day */
-  open: [what: { focusAdd?: boolean; editId?: string }]
+  /** Open the plan sheet: to edit a plan (its id), or to add one (no id) */
+  plan: [id?: string]
+  /** Open the shift picker */
+  shift: []
+  /** Deselect the day, giving the month the full height again */
+  close: []
 }>()
 const store = useCalendarStore()
 const headingId = useId()
@@ -27,22 +31,34 @@ const events = computed(() =>
 </script>
 
 <template>
-  <section :aria-labelledby="headingId" class="px-3 pt-3 pb-4 sm:px-0">
+  <section
+    :aria-labelledby="headingId"
+    data-day-agenda
+    class="day-agenda bg-white px-3 pt-3 pb-4 sm:px-0"
+  >
     <div class="mb-2 flex items-center justify-between gap-2">
-      <h2 :id="headingId" class="font-semibold first-letter:uppercase">{{ label }}</h2>
+      <h2 :id="headingId" class="mr-auto font-semibold first-letter:uppercase">{{ label }}</h2>
       <button
         type="button"
         class="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full px-3 text-sm font-semibold"
         :class="shift ? '' : 'bg-gray-100 text-gray-700'"
         :style="shift ? { backgroundColor: shift.bg, color: shift.fg } : undefined"
         :aria-label="shift ? `Shift: ${shiftName(shift)}, wijzigen` : 'Shift kiezen'"
-        @click="emit('open', {})"
+        @click="emit('shift')"
       >
         <template v-if="shift">
           {{ shift.label }}
           <span v-if="shift.hours" class="font-normal">{{ shift.hours }}</span>
         </template>
         <template v-else>+ Shift</template>
+      </button>
+      <button
+        type="button"
+        class="-mr-2 grid size-11 shrink-0 place-items-center rounded-full text-xl text-gray-500 active:bg-gray-100"
+        aria-label="Dag sluiten"
+        @click="emit('close')"
+      >
+        <span aria-hidden="true">✕</span>
       </button>
     </div>
 
@@ -51,7 +67,7 @@ const events = computed(() =>
         <button
           type="button"
           class="flex min-h-12 w-full items-center gap-3 rounded-lg px-1 text-left active:bg-gray-50"
-          @click="emit('open', { editId: e.id })"
+          @click="emit('plan', e.id)"
         >
           <PersonAvatar v-if="e.person" :person="e.person" class="size-7 text-xs" />
           <span
@@ -75,7 +91,7 @@ const events = computed(() =>
     <button
       type="button"
       class="min-h-12 w-full rounded-xl border-2 border-dashed border-gray-300 font-semibold text-gray-700 active:bg-gray-50"
-      @click="emit('open', { focusAdd: true })"
+      @click="emit('plan')"
     >
       + Plan toevoegen
     </button>

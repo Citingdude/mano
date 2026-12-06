@@ -55,7 +55,7 @@ const days = computed(() => {
     }
   }).map((d) => {
     // Show as many titles as fit; when some don't, the last line becomes "+N"
-    const cap = d.shift ? capacity.value.withShift : capacity.value.base
+    const cap = capacity.value
     const shown = d.events.length <= cap.all ? d.events : d.events.slice(0, cap.withMore)
     return { ...d, shown, more: d.events.length - shown.length }
   })
@@ -72,13 +72,13 @@ useHorizontalSwipe(grid, (dir) => emit('swipe', dir))
  */
 type Fit = { all: number; withMore: number }
 const FIXED: Fit = { all: 3, withMore: 2 }
-const capacity = ref<{ base: Fit; withShift: Fit }>({ base: FIXED, withShift: FIXED })
+const capacity = ref<Fit>(FIXED)
 
 function measure() {
   const g = grid.value
   const cell = g?.querySelector<HTMLElement>('.cell')
   if (!props.expand || !g || !cell?.firstElementChild) {
-    capacity.value = { base: FIXED, withShift: FIXED }
+    capacity.value = FIXED
     return
   }
   const height = (el: Element | null) => (el ? el.getBoundingClientRect().height : 0)
@@ -97,13 +97,12 @@ function measure() {
       ? 16
       : 14.75
   const more = height(g.querySelector('.more')) || 12.5
-  // Desktop shows the shift code at the bottom of the cell (hidden on phones: 0)
-  const code = height(g.querySelector('.code'))
   // Small tolerance so rounding never drops a line that fits
   const lines = (h: number) => Math.max(0, Math.floor((h + 0.5) / line))
   const fit = (h: number): Fit => ({ all: lines(h), withMore: Math.max(1, lines(h - more)) })
-  const next = { base: fit(room), withShift: fit(room - code) }
-  if (JSON.stringify(next) !== JSON.stringify(capacity.value)) capacity.value = next
+  const next = fit(room)
+  if (next.all !== capacity.value.all || next.withMore !== capacity.value.withMore)
+    capacity.value = next
 }
 
 let observer: ResizeObserver | undefined
@@ -179,10 +178,13 @@ watch(
         @click="emit('select', d.key)"
       >
         <span class="flex w-full items-center">
-          <!-- Phones: the shift code shares the top row, leaving room for titles -->
-          <span v-if="d.shift" class="pl-0.5 text-[11px] font-bold sm:hidden">{{
-            d.shift.code
-          }}</span>
+          <!-- The shift code shares the top row, leaving room for titles -->
+          <span
+            v-if="d.shift"
+            class="pl-0.5 text-[11px] font-bold sm:text-xs"
+            :title="shiftName(d.shift)"
+            >{{ d.shift.code }}</span
+          >
           <span
             class="ml-auto inline-flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold"
             :class="[
@@ -212,12 +214,6 @@ watch(
         </span>
         <span v-if="d.more" class="more px-0.5 text-[10px] leading-tight font-semibold opacity-70"
           >+{{ d.more }}</span
-        >
-        <span
-          v-if="d.shift"
-          class="code mt-auto self-center pb-0.5 text-2xl font-bold max-sm:hidden"
-          :title="shiftName(d.shift)"
-          >{{ d.shift.code }}</span
         >
       </button>
     </div>

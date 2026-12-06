@@ -70,7 +70,7 @@ function onSelect(date: string) {
       <DataMenu />
     </header>
 
-    <main class="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-2">
+    <main class="flex min-h-0 flex-1 flex-col overflow-y-auto sm:px-2 sm:pb-2">
       <MonthGrid :month="month" @select="onSelect" />
     </main>
 

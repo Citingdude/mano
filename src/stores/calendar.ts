@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
 import { newId } from '@/lib/date'
-import type { CalendarEvent, ShiftType } from '@/lib/types'
+import type { CalendarEvent, EventFields, ShiftType } from '@/lib/types'
 
 const STORAGE_KEY = 'mano:v1'
 
@@ -87,13 +87,31 @@ export const useCalendarStore = defineStore('calendar', () => {
     else delete shifts.value[date]
   }
 
+  /** Events on a date, chronologically: untimed first, then by time (HH:MM sorts as text). */
   function eventsOn(date: string): CalendarEvent[] {
-    return events.value.filter((e) => e.date === date)
+    return events.value
+      .filter((e) => e.date === date)
+      .sort((a, b) => (a.time ?? '').localeCompare(b.time ?? ''))
   }
 
-  function addEvent(date: string, title: string) {
+  /** Trims the title and drops empty optional fields; null when the title is empty. */
+  function clean({ title, time, personId }: EventFields): EventFields | null {
     const t = title.trim()
-    if (t) events.value.push({ id: newId(), date, title: t })
+    if (!t) return null
+    return { title: t, ...(time ? { time } : {}), ...(personId ? { personId } : {}) }
+  }
+
+  function addEvent(date: string, fields: EventFields) {
+    const f = clean(fields)
+    if (f) events.value.push({ id: newId(), date, ...f })
+  }
+
+  /** Replaces an event's title, time and person; an empty title is ignored. */
+  function updateEvent(id: string, fields: EventFields) {
+    const f = clean(fields)
+    const i = events.value.findIndex((e) => e.id === id)
+    if (!f || i < 0) return
+    events.value[i] = { id, date: events.value[i]!.date, ...f }
   }
 
   function removeEvent(id: string) {
@@ -108,6 +126,7 @@ export const useCalendarStore = defineStore('calendar', () => {
     setShift,
     eventsOn,
     addEvent,
+    updateEvent,
     removeEvent,
     snapshot,
     mergeData,

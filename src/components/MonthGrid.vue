@@ -15,6 +15,12 @@ const props = defineProps<{
   mode: 'view' | 'fill'
   /** Stretch the rows to fill the available height (no day agenda below) */
   expand?: boolean
+  /**
+   * Name every cell for the view transition, so each one moves and resizes on its own.
+   * Only while the grid changes height: dozens of resizing snapshots are costly on
+   * slower (Android) phones, and a same-height update needs none of them.
+   */
+  morph?: boolean
 }>()
 const emit = defineEmits<{ select: [date: string]; swipe: [dir: 1 | -1] }>()
 const store = useCalendarStore()
@@ -164,7 +170,7 @@ watch(
         ]"
         :style="{
           // Each day morphs on its own when the grid changes height (see main.css)
-          viewTransitionName: `day-${d.key}`,
+          viewTransitionName: morph ? `day-${d.key}` : undefined,
           ...(d.shift && {
             // Other months: the shift colour faded towards the grid's grey
             backgroundColor: d.inMonth

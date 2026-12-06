@@ -105,6 +105,9 @@ function onSelect(date: string) {
  * in or out. A month change applies at once: the grid has its own slide for that.
  */
 const layout = reactive({ selected: null as string | null, filling: false })
+/** Whether the day cells morph on their own; only while the grid changes height */
+const morph = ref(false)
+let morphRun = 0
 
 watch([selected, filling, month], ([sel, fill, m], [prevSel, , prevMonth]) => {
   // Closing from inside the details (✕, Esc) would drop focus: hand it to the day
@@ -114,7 +117,15 @@ watch([selected, filling, month], ([sel, fill, m], [prevSel, , prevMonth]) => {
     layout.selected = sel
     layout.filling = fill
   }
+  // Set before the transition starts, so the old snapshot already has the cells named
+  const run = ++morphRun
+  morph.value = m === prevMonth && (fill || !sel) !== (layout.filling || !layout.selected)
   const transition = m !== prevMonth ? (apply(), null) : viewTransition(apply)
+  if (!transition) morph.value = false
+  else if (morph.value)
+    transition.finished.finally(() => {
+      if (run === morphRun) morph.value = false
+    })
   if (refocus) {
     const focusDay = () => document.querySelector<HTMLElement>(`[data-date="${refocus}"]`)?.focus()
     if (transition) transition.updateCallbackDone.then(focusDay)
@@ -171,6 +182,7 @@ watch(filling, (on) => {
         :selected="layout.selected"
         :mode="layout.filling ? 'fill' : 'view'"
         :expand="layout.filling || !layout.selected"
+        :morph="morph"
         @select="onSelect"
         @swipe="shift"
       />

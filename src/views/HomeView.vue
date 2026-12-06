@@ -40,9 +40,33 @@ function onSelect(date: string) {
 <template>
   <div class="mx-auto flex h-dvh max-w-3xl flex-col">
     <header class="flex items-center gap-1 px-2 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2">
-      <button class="rounded-lg px-3 py-1 text-2xl hover:bg-gray-100" @click="shift(-1)">‹</button>
-      <button class="flex-1 text-lg font-bold capitalize" @click="goToday">{{ monthLabel }}</button>
-      <button class="rounded-lg px-3 py-1 text-2xl hover:bg-gray-100" @click="shift(1)">›</button>
+      <button
+        type="button"
+        class="rounded-lg px-3 py-1 text-2xl hover:bg-gray-100"
+        aria-label="Vorige maand"
+        @click="shift(-1)"
+      >
+        <span aria-hidden="true">‹</span>
+      </button>
+      <h1 class="flex-1 text-center">
+        <button
+          type="button"
+          class="text-lg font-bold capitalize"
+          aria-live="polite"
+          title="Naar vandaag"
+          @click="goToday"
+        >
+          {{ monthLabel }}
+        </button>
+      </h1>
+      <button
+        type="button"
+        class="rounded-lg px-3 py-1 text-2xl hover:bg-gray-100"
+        aria-label="Volgende maand"
+        @click="shift(1)"
+      >
+        <span aria-hidden="true">›</span>
+      </button>
       <DataMenu />
     </header>
 

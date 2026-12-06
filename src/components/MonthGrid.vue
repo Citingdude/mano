@@ -19,14 +19,24 @@ const days = computed(() => {
   return Array.from({ length: count }, (_, i) => {
     const d = new Date(year, month, 1 - offset + i)
     const key = dateKey(d)
+    const shift = store.shiftTypeFor(key)
+    const events = store.eventsOn(key)
+    const label = [
+      d.toLocaleDateString('nl-BE', { weekday: 'long', day: 'numeric', month: 'long' }),
+      shift?.label,
+      ...events.map((e) => e.title),
+    ]
+      .filter(Boolean)
+      .join(', ')
     return {
       key,
       day: d.getDate(),
       inMonth: d.getMonth() === month,
       isToday: key === today,
       isSunday: d.getDay() === 0,
-      shift: store.shiftTypeFor(key),
-      events: store.eventsOn(key),
+      shift,
+      events,
+      label,
     }
   })
 })
@@ -34,7 +44,7 @@ const days = computed(() => {
 
 <template>
   <div class="flex flex-1 flex-col">
-    <div class="grid grid-cols-7 text-center text-xs font-semibold text-gray-500">
+    <div class="grid grid-cols-7 text-center text-xs font-semibold text-gray-500" aria-hidden="true">
       <div v-for="w in weekdays" :key="w" class="py-1">{{ w }}</div>
     </div>
 
@@ -49,6 +59,8 @@ const days = computed(() => {
         class="relative flex flex-col overflow-hidden p-1 text-left transition active:brightness-95"
         :class="[d.inMonth ? '' : 'opacity-35', d.shift ? '' : 'bg-white']"
         :style="d.shift ? { backgroundColor: d.shift.bg, color: d.shift.fg } : undefined"
+        :aria-label="d.label"
+        :aria-current="d.isToday ? 'date' : undefined"
         @click="emit('select', d.key)"
       >
         <span

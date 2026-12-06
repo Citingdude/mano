@@ -2,6 +2,8 @@ export interface ShiftType {
   id: string
   code: string
   label: string
+  /** Working hours, e.g. '9u – 17u06'; absent when they vary */
+  hours?: string
   bg: string
   fg: string
 }

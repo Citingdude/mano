@@ -110,7 +110,7 @@ function onDialogClose() {
       :id="triggerId"
       ref="trigger"
       type="button"
-      class="rounded-lg px-3 py-1 text-2xl leading-none text-gray-600 hover:bg-gray-100 aria-expanded:bg-gray-100"
+      class="grid size-11 place-items-center rounded-full text-2xl leading-none text-gray-600 hover:bg-gray-100 aria-expanded:bg-gray-100"
       aria-label="Menu"
       aria-haspopup="menu"
       :aria-expanded="open"

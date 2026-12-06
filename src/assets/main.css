@@ -8,3 +8,27 @@ dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
 }
+
+/* Feel like an app, not a web page: no rubber-banding of the whole UI, no grey tap flash */
+html,
+body {
+  overscroll-behavior: none;
+}
+body {
+  -webkit-tap-highlight-color: transparent;
+}
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+/* Press feedback on touch, where there is no hover */
+@media (prefers-reduced-motion: no-preference) {
+  :where(button) {
+    transition: scale 120ms ease-out;
+  }
+  :where(button:not(:disabled)):active {
+    scale: 0.97;
+  }
+}

@@ -18,11 +18,11 @@ const options = [
     <label
       v-for="o in options"
       :key="o.id"
-      class="flex cursor-pointer items-center gap-1.5 rounded-full border-2 border-gray-200 py-1 pr-3 text-sm has-checked:border-gray-900 has-focus-visible:outline-2 has-focus-visible:outline-offset-2"
-      :class="o.person ? 'pl-1' : 'pl-3'"
+      class="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border-2 border-gray-200 bg-white pr-3 text-sm has-checked:border-gray-900 has-focus-visible:outline-2 has-focus-visible:outline-offset-2"
+      :class="o.person ? 'pl-1.5' : 'pl-3'"
     >
       <input v-model="model" type="radio" class="sr-only" :name="name" :value="o.id" />
-      <PersonAvatar v-if="o.person" :person="o.person" class="size-6 text-xs" />
+      <PersonAvatar v-if="o.person" :person="o.person" class="size-7 text-xs" />
       {{ o.label }}
     </label>
   </fieldset>

@@ -5,13 +5,39 @@ import type { CalendarEvent, EventFields, ShiftType } from '@/lib/types'
 
 const STORAGE_KEY = 'mano:v1'
 
+/** The shift types, in the order they're offered. Ids are stored per day: never change one. */
 const DEFAULT_SHIFT_TYPES: ShiftType[] = [
+  {
+    id: 'pca',
+    code: 'PCA',
+    label: 'Profycapacitatie',
+    hours: '9u – 17u06',
+    bg: '#ddd6fe',
+    fg: '#5b21b6',
+  },
+  { id: 'p9', code: 'P9', label: 'Papierwerk', hours: '9u – 17u06', bg: '#e2e8f0', fg: '#334155' },
+  { id: 'p8', code: 'P8', label: 'Papierwerk', hours: '8u – 16u06', bg: '#d6d3d1', fg: '#44403c' },
+  { id: 'nacht', code: 'N', label: 'Nacht', hours: '21u – 7u', bg: '#a5b4fc', fg: '#312e81' },
+  { id: 'd8', code: 'D8', label: 'Dag', hours: 'om 8u', bg: '#bae6fd', fg: '#075985' },
+  { id: 'd9', code: 'D9', label: 'Dag', hours: 'om 9u', bg: '#bfdbfe', fg: '#1e40af' },
   { id: 'vroege', code: 'VR', label: 'Vroege', bg: '#fde68a', fg: '#92400e' },
-  { id: 'dag', code: 'D', label: 'Dag', bg: '#bae6fd', fg: '#075985' },
   { id: 'late', code: 'L', label: 'Late', bg: '#99f6e4', fg: '#115e59' },
-  { id: 'nacht', code: 'N', label: 'Nacht', bg: '#a5b4fc', fg: '#312e81' },
   { id: 'verlof', code: 'V', label: 'Verlof', bg: '#fecaca', fg: '#991b1b' },
+  { id: 'compensatie', code: 'C', label: 'Compensatie', bg: '#d9f99d', fg: '#3f6212' },
+  { id: 'ziek', code: 'Z', label: 'Ziek', bg: '#fed7aa', fg: '#9a3412' },
+  { id: 'feestdag', code: 'F', label: 'Feestdag', bg: '#f5d0fe', fg: '#86198f' },
 ]
+
+/**
+ * The built-in types always win (so a new list reaches existing data and imports). A saved
+ * type that isn't built in any more is kept only while a day still uses it, e.g. the old
+ * plain 'dag'.
+ */
+function withDefaults(saved: ShiftType[], shifts: Record<string, string>): ShiftType[] {
+  const used = new Set(Object.values(shifts))
+  const builtIn = new Set(DEFAULT_SHIFT_TYPES.map((t) => t.id))
+  return [...DEFAULT_SHIFT_TYPES, ...saved.filter((t) => !builtIn.has(t.id) && used.has(t.id))]
+}
 
 export interface Persisted {
   version: 1
@@ -41,9 +67,9 @@ function load(): Persisted | null {
 
 export const useCalendarStore = defineStore('calendar', () => {
   const saved = load()
-  const shiftTypes = ref<ShiftType[]>(saved?.shiftTypes ?? DEFAULT_SHIFT_TYPES)
   /** date (YYYY-MM-DD) -> shift type id */
   const shifts = ref<Record<string, string>>(saved?.shifts ?? {})
+  const shiftTypes = ref<ShiftType[]>(withDefaults(saved?.shiftTypes ?? [], shifts.value))
   const events = ref<CalendarEvent[]>(saved?.events ?? [])
 
   function snapshot(): Persisted {
@@ -63,14 +89,11 @@ export const useCalendarStore = defineStore('calendar', () => {
 
   /**
    * Merges imported data into the current data: the file's shift wins on a
-   * date, events and shift types are combined by id. Nothing is deleted.
+   * date, events are combined by id. Nothing is deleted.
    */
   function mergeData(data: Persisted) {
-    const types = new Map(shiftTypes.value.map((t) => [t.id, t]))
-    for (const t of data.shiftTypes) types.set(t.id, t)
-    shiftTypes.value = [...types.values()]
-
     shifts.value = { ...shifts.value, ...data.shifts }
+    shiftTypes.value = withDefaults([...shiftTypes.value, ...data.shiftTypes], shifts.value)
 
     const byId = new Map(events.value.map((e) => [e.id, e]))
     for (const e of data.events) byId.set(e.id, e)
@@ -118,6 +141,11 @@ export const useCalendarStore = defineStore('calendar', () => {
     events.value = events.value.filter((e) => e.id !== id)
   }
 
+  /** Puts a removed event back (undo) */
+  function restoreEvent(e: CalendarEvent) {
+    if (!events.value.some((x) => x.id === e.id)) events.value.push(e)
+  }
+
   return {
     shiftTypes,
     shifts,
@@ -128,6 +156,7 @@ export const useCalendarStore = defineStore('calendar', () => {
     addEvent,
     updateEvent,
     removeEvent,
+    restoreEvent,
     snapshot,
     mergeData,
   }

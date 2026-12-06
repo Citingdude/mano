@@ -16,8 +16,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico', 'icon.svg'],
       manifest: {
-        name: 'Duo Calendar',
-        short_name: 'Calendar',
+        name: 'Mano',
+        short_name: 'Mano',
         description: 'Our shared month overview: work shifts and plans at a glance',
         theme_color: '#4f46e5',
         background_color: '#ffffff',

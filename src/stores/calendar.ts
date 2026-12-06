@@ -13,18 +13,27 @@ const DEFAULT_SHIFT_TYPES: ShiftType[] = [
   { id: 'verlof', code: 'V', label: 'Verlof', bg: '#fecaca', fg: '#991b1b' },
 ]
 
-interface Persisted {
+export interface Persisted {
   version: 1
   shiftTypes: ShiftType[]
   shifts: Record<string, string>
   events: CalendarEvent[]
 }
 
+/** Checks that unknown JSON (from storage or an imported file) has the expected shape. */
+export function parsePersisted(data: unknown): Persisted | null {
+  if (!data || typeof data !== 'object') return null
+  const d = data as Partial<Persisted>
+  if (d.version !== 1) return null
+  if (!Array.isArray(d.shiftTypes) || !Array.isArray(d.events)) return null
+  if (!d.shifts || typeof d.shifts !== 'object') return null
+  return d as Persisted
+}
+
 function load(): Persisted | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    const data = raw ? (JSON.parse(raw) as Persisted) : null
-    return data?.version === 1 ? data : null
+    return raw ? parsePersisted(JSON.parse(raw)) : null
   } catch {
     return null
   }
@@ -37,19 +46,36 @@ export const useCalendarStore = defineStore('calendar', () => {
   const shifts = ref<Record<string, string>>(saved?.shifts ?? {})
   const events = ref<CalendarEvent[]>(saved?.events ?? [])
 
+  function snapshot(): Persisted {
+    return {
+      version: 1,
+      shiftTypes: shiftTypes.value,
+      shifts: shifts.value,
+      events: events.value,
+    }
+  }
+
   watch(
     [shiftTypes, shifts, events],
-    () => {
-      const data: Persisted = {
-        version: 1,
-        shiftTypes: shiftTypes.value,
-        shifts: shifts.value,
-        events: events.value,
-      }
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
-    },
+    () => localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot())),
     { deep: true },
   )
+
+  /**
+   * Merges imported data into the current data: the file's shift wins on a
+   * date, events and shift types are combined by id. Nothing is deleted.
+   */
+  function mergeData(data: Persisted) {
+    const types = new Map(shiftTypes.value.map((t) => [t.id, t]))
+    for (const t of data.shiftTypes) types.set(t.id, t)
+    shiftTypes.value = [...types.values()]
+
+    shifts.value = { ...shifts.value, ...data.shifts }
+
+    const byId = new Map(events.value.map((e) => [e.id, e]))
+    for (const e of data.events) byId.set(e.id, e)
+    events.value = [...byId.values()]
+  }
 
   function shiftTypeFor(date: string): ShiftType | undefined {
     const id = shifts.value[date]
@@ -74,5 +100,16 @@ export const useCalendarStore = defineStore('calendar', () => {
     events.value = events.value.filter((e) => e.id !== id)
   }
 
-  return { shiftTypes, shifts, events, shiftTypeFor, setShift, eventsOn, addEvent, removeEvent }
+  return {
+    shiftTypes,
+    shifts,
+    events,
+    shiftTypeFor,
+    setShift,
+    eventsOn,
+    addEvent,
+    removeEvent,
+    snapshot,
+    mergeData,
+  }
 })

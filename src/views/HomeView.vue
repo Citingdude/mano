@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import MonthGrid from '@/components/MonthGrid.vue'
 import ShiftPalette from '@/components/ShiftPalette.vue'
 import DaySheet from '@/components/DaySheet.vue'
+import DataMenu from '@/components/DataMenu.vue'
 import { useCalendarStore } from '@/stores/calendar'
 
 const store = useCalendarStore()
@@ -38,12 +39,11 @@ function onSelect(date: string) {
 
 <template>
   <div class="mx-auto flex h-dvh max-w-3xl flex-col">
-    <header
-      class="flex items-center justify-between px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2"
-    >
+    <header class="flex items-center gap-1 px-2 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2">
       <button class="rounded-lg px-3 py-1 text-2xl hover:bg-gray-100" @click="shift(-1)">‹</button>
-      <button class="text-lg font-bold capitalize" @click="goToday">{{ monthLabel }}</button>
+      <button class="flex-1 text-lg font-bold capitalize" @click="goToday">{{ monthLabel }}</button>
       <button class="rounded-lg px-3 py-1 text-2xl hover:bg-gray-100" @click="shift(1)">›</button>
+      <DataMenu />
     </header>
 
     <main class="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-2">

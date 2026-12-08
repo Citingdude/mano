@@ -2,23 +2,38 @@
 
 Our shared calendar: a quick month overview with work shifts and plans.
 
-Prototype: frontend only (Vue 3, TypeScript, Tailwind v4, PWA). Data is stored
-in the browser's localStorage, so it lives on the device that entered it.
+## Layout
+
+- `web/`: the frontend (Vue 3, TypeScript, Tailwind v4, PWA)
+- `server/`: the backend (Rust, Axum). Work in progress: the frontend still stores its
+  data in the browser's localStorage, so it lives on the device that entered it.
+
+The root is a pnpm workspace with scripts that run both.
 
 ## Develop
 
+Needs Node, pnpm and Rust (`rustup`).
+
 ```sh
-npm install
-npm run dev
+pnpm install
+pnpm dev               # Vite on http://localhost:5173 and the API on :3000
 ```
 
-`npm run build` makes the production build, `npm run lint` checks the code.
+Vite sends `/api` requests to the Rust server. The API docs are at
+http://localhost:3000/api/docs.
+
+- `pnpm build`: production builds of both
+- `pnpm lint`: checks the frontend code
+- `pnpm generate:types`: after changing the API, regenerates `server/openapi.json` and the
+  TypeScript types in `web/src/api/schema.d.ts`
 
 ## Deploy (Cloudflare)
 
-Static build served by Cloudflare Workers (config in `wrangler.jsonc`).
+For now the frontend is a static build served by Cloudflare Workers (config in
+`web/wrangler.jsonc`). This will move to our own server along with the backend.
 
 ```sh
+cd web
 pnpm exec wrangler login   # once
 pnpm run deploy            # builds, then uploads dist/
 ```
@@ -32,5 +47,5 @@ app has its own storage, separate from Safari: move data across with Export/Impo
 
 ## Icons
 
-The PNG icons in `public/` are generated from `public/icon.svg`. After changing
-the SVG, run `pnpm generate-icons`.
+The PNG icons in `web/public/` are generated from `web/public/icon.svg`. After
+changing the SVG, run `pnpm generate-icons` in `web/`.

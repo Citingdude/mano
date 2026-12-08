@@ -14,6 +14,11 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
+      workbox: {
+        // The service worker answers page loads with index.html (for offline use). Not for
+        // the API: /api/docs must reach the server.
+        navigateFallbackDenylist: [/^\/api\//],
+      },
       includeAssets: ['favicon.ico', 'icon.svg', 'apple-touch-icon-180x180.png'],
       manifest: {
         id: '/',
@@ -46,6 +51,13 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
+    },
+  },
+  server: {
+    // In development, send API calls to the Rust server (`pnpm dev:server`), so the frontend
+    // and API share one origin like they will in production.
+    proxy: {
+      '/api': 'http://127.0.0.1:3000',
     },
   },
 })

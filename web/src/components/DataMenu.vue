@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref, useId } from 'vue'
+import { computed, nextTick, onMounted, ref, useId } from 'vue'
 import { exportBackup, readBackup } from '@/lib/backup'
 import { polyfillClosedBy } from '@/lib/dialog'
+import { useAuthStore } from '@/stores/auth'
 import { useCalendarStore, type Persisted } from '@/stores/calendar'
 
 const store = useCalendarStore()
+const auth = useAuthStore()
 const triggerId = useId()
 const menuId = useId()
 const dialogTitleId = useId()
@@ -15,6 +17,15 @@ const fileInput = ref<HTMLInputElement>()
 const dialog = ref<HTMLDialogElement>()
 
 const open = ref(false)
+
+/** Changes are waiting and the server can't be reached */
+const unsynced = computed(() => store.pendingCount > 0 && !store.online)
+const syncStatus = computed(() => {
+  const n = store.pendingCount
+  if (n === 0) return 'Alles opgeslagen'
+  if (!store.online) return `Offline: ${n} ${n === 1 ? 'wijziging wacht' : 'wijzigingen wachten'}`
+  return 'Bezig met opslaan…'
+})
 /** What the confirm dialog shows: an invalid file, or the data waiting to be merged. */
 const pending = ref<Persisted | 'invalid' | null>(null)
 
@@ -75,6 +86,13 @@ async function onExport() {
   await exportBackup(store.snapshot())
 }
 
+// App.vue moves to the login page once the user is gone
+async function onLogout() {
+  menu.value?.hidePopover()
+  await auth.logout()
+  store.reset()
+}
+
 function onImportClick() {
   menu.value?.hidePopover()
   fileInput.value?.click()
@@ -110,8 +128,8 @@ function onDialogClose() {
       :id="triggerId"
       ref="trigger"
       type="button"
-      class="grid size-11 place-items-center rounded-full text-2xl leading-none text-gray-600 hover:bg-gray-100 aria-expanded:bg-gray-100"
-      aria-label="Menu"
+      class="relative grid size-11 place-items-center rounded-full text-2xl leading-none text-gray-600 hover:bg-gray-100 aria-expanded:bg-gray-100"
+      :aria-label="unsynced ? 'Menu, niet alles opgeslagen' : 'Menu'"
       aria-haspopup="menu"
       :aria-expanded="open"
       :command="hasInvokers ? 'toggle-popover' : undefined"
@@ -121,6 +139,11 @@ function onDialogClose() {
       @keydown="onTriggerKeydown"
     >
       <span aria-hidden="true">⋯</span>
+      <span
+        v-if="unsynced"
+        class="absolute top-2 right-2 size-2 rounded-full bg-amber-500"
+        aria-hidden="true"
+      />
     </button>
     <!-- Directly after its trigger, so browsers add no implicit aria-details -->
     <div
@@ -132,6 +155,7 @@ function onDialogClose() {
       @keydown="onMenuKeydown"
       @focusout="onMenuFocusout"
     >
+      <p class="border-b border-gray-100 px-4 py-2 text-xs text-gray-500">{{ syncStatus }}</p>
       <div
         focusgroup="menu nomemory"
         :role="hasFocusgroup ? undefined : 'menu'"
@@ -155,6 +179,18 @@ function onDialogClose() {
         >
           Importeren
           <span class="block text-xs text-gray-500">Voeg een export samen</span>
+        </button>
+        <hr class="border-gray-100" />
+        <button
+          type="button"
+          :role="hasFocusgroup ? undefined : 'menuitem'"
+          class="block w-full px-4 py-3 text-left hover:bg-gray-50 focus-visible:bg-gray-50"
+          @click="onLogout"
+        >
+          Uitloggen
+          <span v-if="auth.user" class="block text-xs text-gray-500">
+            Ingelogd als {{ auth.user.name }}
+          </span>
         </button>
       </div>
     </div>

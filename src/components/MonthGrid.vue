@@ -269,6 +269,12 @@ watch(
   scale: none;
   filter: brightness(0.95);
 }
+/* Mouse: a light hover, so the grid reads as clickable */
+@media (hover: hover) {
+  .cell:hover:not(:active) {
+    filter: brightness(0.97);
+  }
+}
 /* Phones: a thin coloured stripe marks whose plan it is (grey: together) */
 @media (width < 40rem) {
   .event {

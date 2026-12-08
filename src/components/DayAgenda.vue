@@ -34,7 +34,7 @@ const events = computed(() =>
   <section
     :aria-labelledby="headingId"
     data-day-agenda
-    class="day-agenda bg-white px-3 pt-3 pb-4 sm:px-0"
+    class="day-agenda bg-white px-3 pt-3 pb-4 sm:px-0 lg:pt-6"
   >
     <div class="mb-2 flex items-center justify-between gap-2">
       <h2 :id="headingId" class="mr-auto font-semibold first-letter:uppercase">{{ label }}</h2>
@@ -54,7 +54,7 @@ const events = computed(() =>
       </button>
       <button
         type="button"
-        class="-mr-2 grid size-11 shrink-0 place-items-center rounded-full text-xl text-gray-500 active:bg-gray-100"
+        class="-mr-2 grid size-11 shrink-0 place-items-center rounded-full text-xl text-gray-500 hover:bg-gray-100 active:bg-gray-100"
         aria-label="Dag sluiten"
         @click="emit('close')"
       >
@@ -66,7 +66,7 @@ const events = computed(() =>
       <li v-for="e in events" :key="e.id">
         <button
           type="button"
-          class="flex min-h-12 w-full items-center gap-3 rounded-lg px-1 text-left active:bg-gray-50"
+          class="flex min-h-12 w-full items-center gap-3 rounded-lg px-1 text-left hover:bg-gray-50 active:bg-gray-50"
           @click="emit('plan', e.id)"
         >
           <PersonAvatar v-if="e.person" :person="e.person" class="size-7 text-xs" />
@@ -90,7 +90,7 @@ const events = computed(() =>
 
     <button
       type="button"
-      class="min-h-12 w-full rounded-xl border-2 border-dashed border-gray-300 font-semibold text-gray-700 active:bg-gray-50"
+      class="min-h-12 w-full rounded-xl border-2 border-dashed border-gray-300 font-semibold text-gray-700 hover:bg-gray-50 active:bg-gray-50"
       @click="emit('plan')"
     >
       + Plan toevoegen

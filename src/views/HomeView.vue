@@ -9,6 +9,7 @@ import type { CalendarEvent } from '@/lib/types'
 import DataMenu from '@/components/DataMenu.vue'
 import { dateKey } from '@/lib/date'
 import { viewTransition } from '@/lib/motion'
+import { useMediaQuery, WIDE } from '@/lib/media'
 import { useCalendarStore } from '@/stores/calendar'
 
 const store = useCalendarStore()
@@ -17,6 +18,8 @@ const today = dateKey(now)
 const month = ref(new Date(now.getFullYear(), now.getMonth(), 1))
 /** The day whose agenda shows below the grid; none by default, so the month fills the screen */
 const selected = ref<string | null>(null)
+/** Wide screens show the day's details beside the month, which then always fills the height */
+const wide = useMediaQuery(WIDE)
 
 /** Quick fill mode: taps on days stamp a shift instead of selecting the day */
 const filling = ref(false)
@@ -108,6 +111,8 @@ const layout = reactive({ selected: null as string | null, filling: false })
 /** Whether the day cells morph on their own; only while the grid changes height */
 const morph = ref(false)
 let morphRun = 0
+/** Whether the grid fills the height: no details below it (wide screens: never below it) */
+const expanded = (fill: boolean, sel: string | null) => wide.value || fill || !sel
 
 watch([selected, filling, month], ([sel, fill, m], [prevSel, , prevMonth]) => {
   // Closing from inside the details (✕, Esc) would drop focus: hand it to the day
@@ -119,7 +124,11 @@ watch([selected, filling, month], ([sel, fill, m], [prevSel, , prevMonth]) => {
   }
   // Set before the transition starts, so the old snapshot already has the cells named
   const run = ++morphRun
-  morph.value = m === prevMonth && (fill || !sel) !== (layout.filling || !layout.selected)
+  // The grid changes height when the details open or close, and when the fill bar
+  // (taller than the plain one) comes or goes
+  morph.value =
+    m === prevMonth &&
+    (fill !== layout.filling || expanded(fill, sel) !== expanded(layout.filling, layout.selected))
   const transition = m !== prevMonth ? (apply(), null) : viewTransition(apply)
   if (!transition) morph.value = false
   else if (morph.value)
@@ -142,7 +151,7 @@ watch(filling, (on) => {
 </script>
 
 <template>
-  <div class="mx-auto flex h-dvh max-w-3xl flex-col">
+  <div class="mx-auto flex h-dvh max-w-3xl flex-col lg:max-w-6xl">
     <header
       class="flex items-center gap-1 px-1 pt-[max(0.5rem,env(safe-area-inset-top))] pb-1 sm:px-2"
     >
@@ -176,23 +185,40 @@ watch(filling, (on) => {
       <DataMenu />
     </header>
 
-    <main class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain sm:px-2">
+    <!-- Phones and tablets: the day's details below the month. Wide screens: beside it. -->
+    <main
+      class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain sm:px-2 lg:flex-row lg:gap-6 lg:overflow-hidden lg:px-4"
+    >
       <MonthGrid
+        class="lg:min-w-0"
         :month="month"
         :selected="layout.selected"
         :mode="layout.filling ? 'fill' : 'view'"
-        :expand="layout.filling || !layout.selected"
+        :expand="expanded(layout.filling, layout.selected)"
         :morph="morph"
         @select="onSelect"
         @swipe="shift"
       />
-      <DayAgenda
-        v-if="!layout.filling && layout.selected"
-        :date="layout.selected"
-        @plan="(id) => (sheet = { kind: 'plan', date: selected as string, eventId: id })"
-        @shift="sheet = { kind: 'shift', date: selected as string }"
-        @close="closeDay"
-      />
+      <!-- A side panel on wide screens only; elsewhere it adds no box of its own -->
+      <aside class="contents lg:block lg:w-80 lg:shrink-0 lg:overflow-y-auto lg:overscroll-contain">
+        <DayAgenda
+          v-if="!layout.filling && layout.selected"
+          :date="layout.selected"
+          @plan="(id) => (sheet = { kind: 'plan', date: selected as string, eventId: id })"
+          @shift="sheet = { kind: 'shift', date: selected as string }"
+          @close="closeDay"
+        />
+        <!-- Wide screens keep the panel: say what goes there -->
+        <p
+          v-else
+          class="day-agenda mt-6 hidden rounded-xl border-2 border-dashed border-gray-200 px-4 py-10 text-center text-sm text-balance text-gray-500 lg:block"
+        >
+          <template v-if="layout.filling"
+            >Klik op dagen in de maand om de shift in te vullen</template
+          >
+          <template v-else>Kies een dag om de plannen en de shift te zien</template>
+        </p>
+      </aside>
     </main>
 
     <ShiftPalette

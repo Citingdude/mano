@@ -54,6 +54,28 @@ h3 {
 }
 ::view-transition-group(bottom-bar) {
   z-index: 1;
+  overflow: clip;
+}
+/* Plain bar ⇄ fill bar: no stretching. Both stay at their own size, pinned to the
+   bottom, so the dark fill bar rises like a drawer as the group grows (and sinks as it
+   shrinks), while the new bar fades in over the old one. */
+::view-transition-old(bottom-bar),
+::view-transition-new(bottom-bar) {
+  height: 100%;
+  object-fit: none;
+  object-position: bottom;
+  mix-blend-mode: normal;
+}
+::view-transition-old(bottom-bar) {
+  animation: none;
+}
+::view-transition-new(bottom-bar) {
+  animation: bar-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes bar-in {
+  from {
+    opacity: 0;
+  }
 }
 
 ::view-transition-group(*) {

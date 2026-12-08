@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useCalendarStore } from '@/stores/calendar'
 import { shiftName } from '@/lib/shifts'
+import { prefersReducedMotion } from '@/lib/swipe'
 
 /**
  * Quick fill: an explicit mode. Outside it, tapping a day only selects it. Inside it, the
@@ -28,6 +29,18 @@ watch(
   { immediate: true },
 )
 onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
+
+/** A chosen chip that sits half off-screen scrolls fully into view */
+const row = ref<HTMLElement>()
+watch(stamp, async (id) => {
+  if (!id) return
+  await nextTick()
+  row.value?.querySelector('.chip.on')?.scrollIntoView({
+    behavior: prefersReducedMotion() ? 'instant' : 'smooth',
+    block: 'nearest',
+    inline: 'nearest',
+  })
+})
 </script>
 
 <template>
@@ -54,15 +67,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
   <div
     v-else
-    class="bg-gray-900 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-white"
+    class="border-t border-gray-200 bg-white px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
     role="group"
     aria-label="Shifts invullen"
   >
-    <div class="mb-2 flex items-center gap-2">
+    <div class="mb-1.5 flex items-center gap-2">
       <p
         :key="props.nudge"
-        class="flex-1 text-sm"
-        :class="props.nudge && !stamp ? 'nudge text-amber-300' : ''"
+        class="flex-1 text-sm text-gray-600 [&_b]:font-semibold [&_b]:text-gray-900"
+        :class="props.nudge && !stamp ? 'nudge text-amber-700' : ''"
         aria-live="polite"
       >
         <template v-if="stamp === 'clear'">Tik op dagen om de shift te <b>wissen</b></template>
@@ -74,13 +87,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       </p>
       <button
         type="button"
-        class="min-h-11 shrink-0 rounded-lg bg-white px-4 font-semibold text-gray-900"
+        class="min-h-9 shrink-0 rounded-full bg-gray-900 px-4 text-sm font-semibold text-white"
         @click="active = false"
       >
         Klaar
       </button>
     </div>
-    <div class="-mx-3 flex gap-3 overflow-x-auto px-3 pt-3 pb-1.5">
+    <!-- The same tiles as the Shift sheet, in one scrolling row -->
+    <div ref="row" class="-mx-3 flex scroll-px-3 gap-2 overflow-x-auto px-3 py-1">
       <button
         v-for="t in store.shiftTypes"
         :key="t.id"
@@ -92,18 +106,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         :aria-pressed="stamp === t.id"
         @click="stamp = stamp === t.id ? null : t.id"
       >
-        <span class="text-lg leading-none font-bold">{{ t.code }}</span>
-        <span class="text-xs">{{ t.label }}</span>
-        <span v-if="t.hours" class="text-[10px] leading-none opacity-80">{{ t.hours }}</span>
+        <span class="font-bold">{{ t.code }}</span>
+        <span class="max-w-full truncate text-xs">{{ t.label }}</span>
+        <span v-if="t.hours" class="text-[11px] opacity-80">{{ t.hours }}</span>
       </button>
       <button
         type="button"
-        class="chip bg-gray-700 text-white"
+        class="chip border-2 border-dashed border-gray-300 bg-white text-gray-600"
         :class="stamp === 'clear' ? 'on' : stamp ? 'off' : ''"
         :aria-pressed="stamp === 'clear'"
         @click="stamp = stamp === 'clear' ? null : 'clear'"
       >
-        <span class="text-lg leading-none font-bold" aria-hidden="true">✕</span>
+        <span class="font-bold" aria-hidden="true">✕</span>
         <span class="text-xs">Wissen</span>
       </button>
     </div>
@@ -111,43 +125,77 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </template>
 
 <style scoped>
+/* Sized like the tiles in the Shift sheet; a fixed width keeps the row even */
 .chip {
   position: relative;
   display: flex;
-  min-width: 3.75rem;
+  width: 5.5rem;
   min-height: 3.5rem;
   flex-shrink: 0;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.125rem;
-  border-radius: 0.75rem;
-  padding: 0.25rem 0.5rem;
+  border-radius: 0.5rem;
+  padding: 0.25rem;
+  line-height: 1.25;
+  text-align: center;
   transition:
-    opacity 0.15s,
-    scale 0.15s;
+    opacity 0.2s cubic-bezier(0.2, 0.8, 0.2, 1),
+    scale 0.12s ease-out;
 }
+/* Once a shift is chosen, the others step back */
 .chip.off {
   opacity: 0.45;
 }
-.chip.on {
-  outline: 3px solid white;
-  outline-offset: 2px;
+
+/*
+ * The chosen tile, marked as in the Shift sheet: a dark border and a ✓ in the corner.
+ * Here the border closes in onto the tile and the ✓ pops in. Both are always there and
+ * only fade and scale (compositor-only), so picking another tile hands the selection
+ * over smoothly, even when tapped in quick succession.
+ */
+.chip::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px var(--color-gray-900);
+  opacity: 0;
+  scale: 1.08;
+  pointer-events: none;
+  transition:
+    opacity 0.15s ease-out,
+    scale 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.chip.on::after {
+/* The dashed Wissen tile: the border sits over its own dashed one */
+.chip.border-2::before {
+  inset: -2px;
+}
+.chip::after {
   content: '✓';
   position: absolute;
-  top: -0.4rem;
-  right: -0.4rem;
-  display: grid;
-  place-items: center;
-  width: 1.25rem;
-  height: 1.25rem;
-  border-radius: 9999px;
-  background: white;
-  color: var(--color-gray-900);
+  top: 0.125rem;
+  right: 0.25rem;
   font-size: 0.75rem;
   font-weight: 700;
+  opacity: 0;
+  scale: 0.5;
+  pointer-events: none;
+  transition:
+    opacity 0.15s ease-out,
+    scale 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.chip.on::before,
+.chip.on::after {
+  opacity: 1;
+  scale: 1;
+}
+/* Reduced motion: the ring and ✓ only fade */
+@media (prefers-reduced-motion: reduce) {
+  .chip::before,
+  .chip::after {
+    scale: 1;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {

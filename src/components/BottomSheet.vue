@@ -143,11 +143,13 @@ function onDragEnd(e: PointerEvent) {
     transition-duration: 0.1s;
   }
 }
+/* The dimming fades through opacity, not background-color: a full-screen colour change
+   repaints every frame, opacity stays on the compositor */
 .sheet::backdrop {
-  transition: background-color 0.2s ease-in;
+  transition: opacity 0.2s ease-in;
 }
 .sheet[data-closing]::backdrop {
-  background-color: transparent;
+  opacity: 0;
 }
 
 /* Open state */
@@ -171,7 +173,7 @@ function onDragEnd(e: PointerEvent) {
   &::backdrop {
     transition-timing-function: ease-out;
     @starting-style {
-      background-color: transparent;
+      opacity: 0;
     }
   }
 }

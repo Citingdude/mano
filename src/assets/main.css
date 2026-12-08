@@ -44,9 +44,9 @@ h3 {
 .day-agenda {
   view-transition-name: day-agenda;
 }
-/* Every day cell moves and resizes on its own: the grid visibly shrinks and grows */
-.cell {
-  view-transition-class: day;
+/* Every week moves and resizes on its own: the grid visibly shrinks and grows */
+.week {
+  view-transition-class: week;
 }
 /* Its own layer, kept above the details, whose snapshot may reach below the fold */
 .bottom-bar {
@@ -60,23 +60,38 @@ h3 {
   animation-duration: 0.3s;
   animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+/* The rest of the page barely changes: swap it at once instead of crossfading two
+   full-screen snapshots (blending them every frame is costly on slower phones) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
 /* The page behind stays usable; the transition is short and only decorative */
 ::view-transition {
   pointer-events: none;
 }
 
-/* Grid and days: keep the snapshots unscaled and top-aligned, so numbers and titles
-   don't stretch while a cell changes height. No crossfade: the new snapshot sits opaque
+/* Grid and weeks: keep the snapshots unscaled and top-aligned, so numbers and titles
+   don't stretch while a row changes height. No crossfade: the new snapshot sits opaque
    on the old one, so the grid's grey never shows through a half-faded cell. */
 ::view-transition-old(month-grid),
 ::view-transition-new(month-grid),
-::view-transition-old(.day),
-::view-transition-new(.day) {
+::view-transition-old(.week),
+::view-transition-new(.week) {
   height: 100%;
   object-fit: none;
   object-position: top;
   animation: none;
   mix-blend-mode: normal;
+}
+/* Clip them to the size the group is animating through. Unclipped, the taller snapshot
+   (the old one when a day opens, the new one when it closes) spills past the grid: with
+   the weeks lifted out of it, the grid's snapshot is plain grey, which showed as a grey
+   block below the day's details. */
+::view-transition-group(month-grid),
+::view-transition-group(.week) {
+  overflow: clip;
 }
 
 /* Details: slide up when a day opens, down when it closes; crossfade when switching days */

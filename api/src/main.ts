@@ -13,6 +13,7 @@ import { parseArgs } from 'node:util'
 import { app, openapiSpec } from './app.ts'
 import { CliError, addUserCommand, setPasswordCommand } from './cli.ts'
 import { db } from './shared/db.ts'
+import { ConfigError, ensureInitialUser } from './users/initial-user.ts'
 
 const HELP = `Mano backend
 
@@ -28,9 +29,14 @@ Commands:
 
 Environment:
   MANO_ADDR          Where to listen (default 127.0.0.1:3000)
-  MANO_DATABASE_URL  The SQLite file (default mano.db)`
+  MANO_DATABASE_URL  The SQLite file (default mano.db)
+  MANO_ADMIN_USERNAME, MANO_ADMIN_PASSWORD, MANO_ADMIN_NAME
+                     The first user, created when the server starts and there are no
+                     users yet; ignored once there are. MANO_ADMIN_NAME is optional.
 
-function startServer() {
+\`pnpm dev\` and \`pnpm start\` also read these from api/.env when it exists.`
+
+async function startServer() {
   // Only listen on localhost by default: on the server, Caddy sits in front and handles HTTPS.
   const addr = process.env.MANO_ADDR ?? '127.0.0.1:3000'
   const match = /^(.+):(\d+)$/.exec(addr)
@@ -39,6 +45,17 @@ function startServer() {
 
   // Open the database now, so a broken one stops the server from starting
   db()
+
+  switch (await ensureInitialUser()) {
+    case 'created':
+      console.info(`created the first user, ${process.env.MANO_ADMIN_USERNAME?.trim().toLowerCase()}`)
+      break
+    case 'not-configured':
+      console.warn(
+        'there are no users yet: set MANO_ADMIN_USERNAME and MANO_ADMIN_PASSWORD, or run add-user',
+      )
+      break
+  }
 
   const server = serve({ fetch: app.fetch, hostname, port: Number(port) }, () => {
     console.info(`listening on http://${addr} (docs at http://${addr}/api/docs)`)
@@ -83,7 +100,7 @@ async function main() {
 }
 
 main().catch((error: unknown) => {
-  if (error instanceof CliError) {
+  if (error instanceof CliError || error instanceof ConfigError) {
     console.error(`error: ${error.message}`)
   } else {
     console.error(error)

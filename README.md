@@ -30,8 +30,12 @@ http://localhost:3000/api/docs.
 
 ### Users
 
-There is no sign-up. Add users and change passwords from `api/` (each asks for the
-password):
+There is no sign-up. For the first user, set `MANO_ADMIN_USERNAME`, `MANO_ADMIN_PASSWORD`
+and optionally `MANO_ADMIN_NAME`, in the environment or in `api/.env` (see
+`api/.env.example`). The server creates that user when it starts and there are no users
+yet; once there are, the variables are ignored.
+
+Add more users and change passwords from `api/` (each asks for the password):
 
 ```sh
 node src/main.ts add-user glenn --name Glenn

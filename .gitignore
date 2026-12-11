@@ -41,5 +41,8 @@ __screenshots__/
 # Cloudflare
 .wrangler
 
+# Local settings and secrets (see api/.env.example)
+.env
+
 # Local development database (api/mano.db, plus its WAL files)
 api/mano.db*

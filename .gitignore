@@ -41,8 +41,5 @@ __screenshots__/
 # Cloudflare
 .wrangler
 
-# Rust build output
-server/target
-
-# Local development database (server/mano.db, plus its WAL files)
-server/mano.db*
+# Local development database (api/mano.db, plus its WAL files)
+api/mano.db*

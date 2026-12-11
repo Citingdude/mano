@@ -1,5 +1,6 @@
 packages:
   - web
+  - api
 allowBuilds:
   esbuild: true
   workerd: true

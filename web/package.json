@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "generate:types": "cargo run -q --manifest-path ../server/Cargo.toml -- openapi > ../server/openapi.json && openapi-typescript ../server/openapi.json -o src/api/schema.d.ts",
+    "generate:types": "node ../api/src/main.ts openapi > ../api/openapi.json && openapi-typescript ../api/openapi.json -o src/api/schema.d.ts",
     "build": "run-p type-check \"build-only {@}\" --",
     "preview": "vite preview",
     "build-only": "vite build",

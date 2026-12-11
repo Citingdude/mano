@@ -5,8 +5,9 @@
   "scripts": {
     "dev": "run-p dev:web dev:server",
     "dev:web": "pnpm --filter web dev",
-    "dev:server": "cd server && cargo run",
-    "build": "pnpm --filter web build && cargo build --release --manifest-path server/Cargo.toml",
+    "dev:server": "pnpm --filter api dev",
+    "build": "pnpm --filter web build && pnpm --filter api type-check",
+    "test": "pnpm --filter api test",
     "lint": "pnpm --filter web lint",
     "generate:types": "pnpm --filter web generate:types"
   },

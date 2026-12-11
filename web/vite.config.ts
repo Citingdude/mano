@@ -54,7 +54,7 @@ export default defineConfig({
     },
   },
   server: {
-    // In development, send API calls to the Rust server (`pnpm dev:server`), so the frontend
+    // In development, send API calls to the API server (`pnpm dev:server`), so the frontend
     // and API share one origin like they will in production.
     proxy: {
       '/api': 'http://127.0.0.1:3000',

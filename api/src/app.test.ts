@@ -1,0 +1,189 @@
+/**
+ * The API end to end: real routes and SQL, on a throwaway in-memory database.
+ */
+import assert from 'node:assert/strict'
+import { before, describe, test } from 'node:test'
+
+// Before anything opens the database
+process.env.MANO_DATABASE_URL = ':memory:'
+process.env.NODE_ENV = 'development'
+
+const { app } = await import('./app.ts')
+const { addUser, hashPassword } = await import('./users/users.ts')
+
+let cookie = ''
+
+/** A request to the app, carrying the session cookie once logged in */
+function request(method: string, path: string, body?: unknown) {
+  return app.request(path, {
+    method,
+    headers: {
+      ...(cookie && { cookie }),
+      ...(body !== undefined && { 'content-type': 'application/json' }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+}
+
+before(async () => {
+  addUser('glenn', 'Glenn', await hashPassword('correct horse'))
+  addUser('partner', 'Partner', await hashPassword('battery staple'))
+})
+
+describe('auth', () => {
+  test('health needs no login', async () => {
+    const res = await request('GET', '/api/health')
+    assert.equal(res.status, 200)
+    assert.equal((await res.json()).status, 'ok')
+  })
+
+  test('calendar needs a login', async () => {
+    const res = await request('GET', '/api/calendar')
+    assert.equal(res.status, 401)
+    assert.deepEqual(await res.json(), { message: 'Not logged in' })
+  })
+
+  test('a wrong password is refused', async () => {
+    const res = await request('POST', '/api/auth/login', { username: 'glenn', password: 'nope' })
+    assert.equal(res.status, 401)
+    assert.deepEqual(await res.json(), { message: 'Wrong username or password' })
+  })
+
+  test('logging in sets the session cookie', async () => {
+    const res = await request('POST', '/api/auth/login', {
+      username: ' Glenn ',
+      password: 'correct horse',
+    })
+    assert.equal(res.status, 200)
+    assert.deepEqual(await res.json(), { id: 'glenn', name: 'Glenn' })
+
+    const setCookie = res.headers.get('set-cookie') ?? ''
+    assert.match(setCookie, /^mano_session=[0-9a-f]{64};/)
+    assert.match(setCookie, /HttpOnly/)
+    assert.match(setCookie, /SameSite=Lax/)
+    cookie = setCookie.split(';')[0]!
+  })
+
+  test('me returns the user and renews the cookie', async () => {
+    const res = await request('GET', '/api/auth/me')
+    assert.equal(res.status, 200)
+    assert.deepEqual(await res.json(), { id: 'glenn', name: 'Glenn' })
+    assert.match(res.headers.get('set-cookie') ?? '', /Max-Age=7776000/)
+  })
+})
+
+describe('calendar', () => {
+  test('sets and clears shifts', async () => {
+    let res = await request('PUT', '/api/shifts/2026-12-24', { shiftTypeId: 'vroege' })
+    assert.equal(res.status, 200)
+    assert.deepEqual(await res.json(), { date: '2026-12-24', shiftTypeId: 'vroege' })
+
+    res = await request('PUT', '/api/shifts/2026-02-30', { shiftTypeId: 'vroege' })
+    assert.equal(res.status, 400)
+    assert.match((await res.json()).message, /not a valid date/)
+
+    res = await request('PUT', '/api/shifts/2026-12-25', { shiftTypeId: 'Vroege!' })
+    assert.equal(res.status, 400)
+
+    res = await request('DELETE', '/api/shifts/2026-12-24')
+    assert.equal(res.status, 204)
+    res = await request('DELETE', '/api/shifts/2026-12-24') // safe to repeat
+    assert.equal(res.status, 204)
+  })
+
+  test('saves events, trimmed, and leaves out empty fields', async () => {
+    let res = await request('PUT', '/api/events/ev1', { date: '2026-12-24', title: '  Kerst  ' })
+    assert.equal(res.status, 200)
+    assert.deepEqual(await res.json(), { id: 'ev1', date: '2026-12-24', title: 'Kerst' })
+
+    res = await request('PUT', '/api/events/ev2', {
+      date: '2026-12-24',
+      title: 'Etentje',
+      time: '18:30',
+      personId: 'partner',
+    })
+    assert.equal(res.status, 200)
+
+    res = await request('PUT', '/api/events/ev3', {
+      date: '2026-12-24',
+      title: 'x',
+      personId: 'nobody',
+    })
+    assert.equal(res.status, 400)
+    assert.deepEqual(await res.json(), { message: 'there is no user nobody' })
+
+    res = await request('PUT', '/api/events/ev4', { date: '2026-12-24', title: '   ' })
+    assert.equal(res.status, 400)
+
+    res = await request('PUT', '/api/events/bad id', { date: '2026-12-24', title: 'x' })
+    assert.equal(res.status, 400)
+  })
+
+  test('imports all or nothing', async () => {
+    const valid = {
+      version: 1,
+      shiftTypes: [{ id: 'ignored' }],
+      shifts: { '2026-12-01': 'late', '2026-12-02': 'nacht' },
+      events: [{ id: 'ev5', date: '2026-12-01', title: 'Feestje', time: '20:00' }],
+    }
+
+    let res = await request('POST', '/api/import', {
+      ...valid,
+      events: [...valid.events, { id: 'ev6', date: '2026-12-01', title: '' }],
+    })
+    assert.equal(res.status, 400)
+
+    res = await request('POST', '/api/import', { ...valid, version: 2 })
+    assert.deepEqual(await res.json(), { message: 'unknown export version 2' })
+
+    res = await request('POST', '/api/import', valid)
+    assert.equal(res.status, 200)
+    assert.deepEqual(await res.json(), { shifts: 2, events: 1 })
+  })
+
+  test('returns the calendar, sorted and limited to a range', async () => {
+    let res = await request('GET', '/api/calendar')
+    assert.equal(res.status, 200)
+    const all = await res.json()
+    assert.deepEqual(all.shifts, { '2026-12-01': 'late', '2026-12-02': 'nacht' })
+    // Untimed first on the same day; nothing from the failed import
+    assert.deepEqual(
+      all.events.map((event: { id: string }) => event.id),
+      ['ev5', 'ev1', 'ev2'],
+    )
+
+    res = await request('GET', '/api/calendar?from=2026-12-02&to=2026-12-31')
+    const range = await res.json()
+    assert.deepEqual(range.shifts, { '2026-12-02': 'nacht' })
+    assert.deepEqual(
+      range.events.map((event: { id: string }) => event.id),
+      ['ev1', 'ev2'],
+    )
+
+    res = await request('GET', '/api/calendar?from=yesterday')
+    assert.equal(res.status, 400)
+  })
+
+  test('removes events', async () => {
+    assert.equal((await request('DELETE', '/api/events/ev1')).status, 204)
+    assert.equal((await request('DELETE', '/api/events/ev1')).status, 204)
+  })
+})
+
+describe('logging out', () => {
+  test('ends the session', async () => {
+    const res = await request('POST', '/api/auth/logout')
+    assert.equal(res.status, 204)
+    assert.match(res.headers.get('set-cookie') ?? '', /mano_session=;.*Max-Age=0/)
+
+    assert.equal((await request('GET', '/api/auth/me')).status, 401)
+  })
+})
+
+describe('docs', () => {
+  test('serves the spec and the docs page', async () => {
+    const spec = await (await request('GET', '/api/openapi.json')).json()
+    assert.equal(spec.info.title, 'Mano API')
+    assert.equal((await request('GET', '/api/docs')).status, 200)
+  })
+})

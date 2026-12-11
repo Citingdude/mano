@@ -1,0 +1,92 @@
+/**
+ * Mano backend: the API behind the shared calendar.
+ *
+ * `pnpm dev` starts the server. Other commands (run from api/):
+ * - `node src/main.ts add-user glenn --name Glenn` adds a user (asks for the password)
+ * - `node src/main.ts set-password glenn` changes a password
+ * - `node src/main.ts openapi` prints the OpenAPI spec (the frontend's
+ *   `pnpm generate:types` uses that)
+ */
+import { serve } from '@hono/node-server'
+import { parseArgs } from 'node:util'
+
+import { app, openapiSpec } from './app.ts'
+import { CliError, addUserCommand, setPasswordCommand } from './cli.ts'
+import { db } from './shared/db.ts'
+
+const HELP = `Mano backend
+
+Usage: node src/main.ts [command]
+
+Commands:
+  serve                       Start the HTTP server (the default)
+  openapi                     Print the OpenAPI spec as JSON to stdout
+  add-user <id> --name <name> Add a user; asks for their password.
+                              <id> is the login name, lowercase (e.g. glenn), also the
+                              person id in the calendar. <name> is the display name.
+  set-password <id>           Change a user's password; asks for the new one
+
+Environment:
+  MANO_ADDR          Where to listen (default 127.0.0.1:3000)
+  MANO_DATABASE_URL  The SQLite file (default mano.db)`
+
+function startServer() {
+  // Only listen on localhost by default: on the server, Caddy sits in front and handles HTTPS.
+  const addr = process.env.MANO_ADDR ?? '127.0.0.1:3000'
+  const match = /^(.+):(\d+)$/.exec(addr)
+  if (!match) throw new CliError(`MANO_ADDR must look like 127.0.0.1:3000, not ${addr}`)
+  const [, hostname, port] = match as unknown as [string, string, string]
+
+  // Open the database now, so a broken one stops the server from starting
+  db()
+
+  const server = serve({ fetch: app.fetch, hostname, port: Number(port) }, () => {
+    console.info(`listening on http://${addr} (docs at http://${addr}/api/docs)`)
+  })
+  server.on('error', (error) => {
+    console.error(`could not listen on ${addr}, is something else using it?`)
+    console.error(error)
+    process.exit(1)
+  })
+}
+
+async function main() {
+  const { positionals, values } = parseArgs({
+    allowPositionals: true,
+    options: {
+      name: { type: 'string' },
+      help: { type: 'boolean', short: 'h' },
+    },
+  })
+  const [command = 'serve', id] = positionals
+
+  if (values.help) {
+    console.log(HELP)
+    return
+  }
+
+  switch (command) {
+    case 'serve':
+      return startServer()
+    case 'openapi':
+      console.log(JSON.stringify(openapiSpec(), null, 2))
+      return
+    case 'add-user':
+      if (!id || !values.name) throw new CliError('usage: add-user <id> --name <name>')
+      return addUserCommand(id, values.name)
+    case 'set-password':
+      if (!id) throw new CliError('usage: set-password <id>')
+      return setPasswordCommand(id)
+    default:
+      throw new CliError(`unknown command ${command}; see --help`)
+  }
+}
+
+main().catch((error: unknown) => {
+  if (error instanceof CliError) {
+    console.error(`error: ${error.message}`)
+  } else {
+    console.error(error)
+  }
+  process.exit(1)
+})

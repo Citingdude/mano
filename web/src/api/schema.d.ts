@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/api/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Check that the server is running */
+        get: operations["health"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/login": {
         parameters: {
             query?: never;
@@ -84,70 +101,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/events/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Save an event
-         * @description Creates the event, or replaces it if the id exists. The app makes the id, so it can
-         *     show the event right away and safely retry, and undo puts a removed event back.
-         */
-        put: operations["put_event"];
-        post?: never;
-        /**
-         * Remove an event
-         * @description Succeeds when the event doesn't exist too, so it's safe to repeat.
-         */
-        delete: operations["delete_event"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/health": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Check that the server is running */
-        get: operations["health"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/import": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Import an export file
-         * @description Merges it into the calendar the way the app does: on the same day the file's shift
-         *     wins, events are combined by id, nothing is deleted. All or nothing: when one item is
-         *     invalid, nothing is stored.
-         */
-        post: operations["import"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/shifts/{date}": {
         parameters: {
             query?: never;
@@ -169,29 +122,96 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/events/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save an event
+         * @description Creates the event, or replaces it if the id exists. The app makes the id, so it can show the event right away and safely retry, and undo puts a removed event back.
+         */
+        put: operations["put_event"];
+        post?: never;
+        /**
+         * Remove an event
+         * @description Succeeds when the event doesn't exist too, so it's safe to repeat.
+         */
+        delete: operations["delete_event"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import an export file
+         * @description Merges it into the calendar the way the app does: on the same day the file's shift wins, events are combined by id, nothing is deleted. All or nothing: when one item is invalid, nothing is stored.
+         */
+        post: operations["import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description Whether the server is up, and which version is running */
+        HealthResponse: {
+            /** @description Always "ok" when the server answers */
+            status: string;
+            /** @description The server version, from package.json */
+            serverVersion: string;
+        };
+        /** @description A logged-in user, as the API returns it */
+        User: {
+            /** @description Login name, also the person id used in the calendar (e.g. "glenn") */
+            id: string;
+            /** @description Display name */
+            name: string;
+        };
+        /** @description The JSON body of every error response */
+        ErrorBody: {
+            /** @description What went wrong, in English (meant for developers, not for showing in the app) */
+            message: string;
+        };
+        /** @description Username and password */
+        LoginRequest: {
+            username: string;
+            password: string;
+        };
         /** @description Everything in the calendar (or in the requested range) */
         CalendarData: {
-            /** @description Sorted by date, then time (untimed first) */
-            events: components["schemas"]["CalendarEvent"][];
             /** @description Date → shift type id */
             shifts: {
                 [key: string]: string;
             };
+            /** @description Sorted by date, then time (untimed first) */
+            events: components["schemas"]["CalendarEvent"][];
         };
         /** @description A plan on a day */
         CalendarEvent: {
-            date: components["schemas"]["Date"];
             /** @description Made by the app, e.g. "mbx3k2a9f1" */
             id: string;
+            date: components["schemas"]["Date"];
+            title: string;
+            time?: components["schemas"]["Time"];
             /** @description Whose plan it is; none means a shared plan */
             personId?: string;
-            /** @description No time means "some time that day" */
-            time?: components["schemas"]["Time"];
-            title: string;
         };
         /**
          * Format: date
@@ -199,68 +219,41 @@ export interface components {
          * @example 2026-12-24
          */
         Date: string;
-        /** @description The JSON body of every error response */
-        ErrorBody: {
-            /** @description What went wrong, in English (meant for developers, not for showing in the app) */
-            message: string;
-        };
-        /** @description An event's fields; the id is in the URL */
-        EventInput: {
-            date: components["schemas"]["Date"];
-            personId?: string;
-            time?: components["schemas"]["Time"];
-            title: string;
-        };
-        /** @description Whether the server is up, and which version is running */
-        HealthResponse: {
-            /** @description The server version, from Cargo.toml */
-            serverVersion: string;
-            /** @description Always "ok" when the server answers */
-            status: string;
-        };
-        /** @description An export file from the app (the Exporteren menu item) */
-        ImportRequest: {
-            events: components["schemas"]["CalendarEvent"][];
-            /** @description Date → shift type id */
-            shifts: {
-                [key: string]: string;
-            };
-            /**
-             * Format: int32
-             * @description Must be 1
-             */
-            version: number;
-        };
-        /** @description How much an import stored */
-        ImportResult: {
-            events: number;
-            shifts: number;
-        };
-        /** @description Username and password */
-        LoginRequest: {
-            password: string;
-            username: string;
-        };
-        SetShiftRequest: {
-            /** @description A shift type id from the app, e.g. "vroege" */
-            shiftTypeId: string;
-        };
-        /** @description A day's shift */
-        Shift: {
-            date: components["schemas"]["Date"];
-            shiftTypeId: string;
-        };
         /**
          * @description A time of day, `HH:MM` (24-hour)
          * @example 18:30
          */
         Time: string;
-        /** @description A logged-in user, as the API returns it */
-        User: {
-            /** @description Login name, also the person id used in the calendar (e.g. "glenn") */
-            id: string;
-            /** @description Display name */
-            name: string;
+        /** @description A day's shift */
+        Shift: {
+            date: components["schemas"]["Date"];
+            shiftTypeId: string;
+        };
+        SetShiftRequest: {
+            /** @description A shift type id from the app, e.g. "vroege" */
+            shiftTypeId: string;
+        };
+        /** @description An event's fields; the id is in the URL */
+        EventInput: {
+            date: components["schemas"]["Date"];
+            title: string;
+            time?: components["schemas"]["Time"];
+            personId?: string;
+        };
+        /** @description How much an import stored */
+        ImportResult: {
+            shifts: number;
+            events: number;
+        };
+        /** @description An export file from the app (the Exporteren menu item) */
+        ImportRequest: {
+            /** @description Must be 1 */
+            version: number;
+            /** @description Date → shift type id */
+            shifts: {
+                [key: string]: string;
+            };
+            events: components["schemas"]["CalendarEvent"][];
         };
     };
     responses: never;
@@ -271,6 +264,26 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    health: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The server is running */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+        };
+    };
     login: {
         parameters: {
             query?: never;
@@ -385,6 +398,81 @@ export interface operations {
             };
         };
     };
+    set_shift: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The day */
+                date: components["schemas"]["Date"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetShiftRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Shift"];
+                };
+            };
+            /** @description Invalid date or shift type */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_shift: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The day */
+                date: components["schemas"]["Date"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cleared */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     put_event: {
         parameters: {
             query?: never;
@@ -460,26 +548,6 @@ export interface operations {
             };
         };
     };
-    health: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The server is running */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HealthResponse"];
-                };
-            };
-        };
-    };
     import: {
         parameters: {
             query?: never;
@@ -510,81 +578,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
-            };
-            /** @description Not logged in */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    set_shift: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The day */
-                date: components["schemas"]["Date"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetShiftRequest"];
-            };
-        };
-        responses: {
-            /** @description Saved */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Shift"];
-                };
-            };
-            /** @description Invalid date or shift type */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Not logged in */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    delete_shift: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The day */
-                date: components["schemas"]["Date"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Cleared */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
             /** @description Not logged in */
             401: {

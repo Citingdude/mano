@@ -5,27 +5,41 @@ Our shared calendar: a quick month overview with work shifts and plans.
 ## Layout
 
 - `web/`: the frontend (Vue 3, TypeScript, Tailwind v4, PWA)
-- `server/`: the backend (Rust, Axum). Work in progress: the frontend still stores its
-  data in the browser's localStorage, so it lives on the device that entered it.
+- `api/`: the backend (TypeScript, Hono, SQLite). Node runs the `.ts` files directly,
+  so there is no build step.
 
 The root is a pnpm workspace with scripts that run both.
 
 ## Develop
 
-Needs Node, pnpm and Rust (`rustup`).
+Needs Node (22.18+) and pnpm.
 
 ```sh
 pnpm install
 pnpm dev               # Vite on http://localhost:5173 and the API on :3000
 ```
 
-Vite sends `/api` requests to the Rust server. The API docs are at
+Vite sends `/api` requests to the API server. The API docs are at
 http://localhost:3000/api/docs.
 
-- `pnpm build`: production builds of both
+- `pnpm build`: production build of the frontend, and a type check of the API
+- `pnpm test`: the API tests
 - `pnpm lint`: checks the frontend code
-- `pnpm generate:types`: after changing the API, regenerates `server/openapi.json` and the
+- `pnpm generate:types`: after changing the API, regenerates `api/openapi.json` and the
   TypeScript types in `web/src/api/schema.d.ts`
+
+### Users
+
+There is no sign-up. Add users and change passwords from `api/` (each asks for the
+password):
+
+```sh
+node src/main.ts add-user glenn --name Glenn
+node src/main.ts set-password glenn   # also logs out all their devices
+```
+
+The database is `api/mano.db` (or `MANO_DATABASE_URL`); the server listens on
+`127.0.0.1:3000` (or `MANO_ADDR`).
 
 ## Deploy (Cloudflare)
 

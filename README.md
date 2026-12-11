@@ -45,18 +45,39 @@ node src/main.ts set-password glenn   # also logs out all their devices
 The database is `api/mano.db` (or `MANO_DATABASE_URL`); the server listens on
 `127.0.0.1:3000` (or `MANO_ADDR`).
 
-## Deploy (Cloudflare)
+## Deploy
 
-For now the frontend is a static build served by Cloudflare Workers (config in
-`web/wrangler.jsonc`). This will move to our own server along with the backend.
+Every push to `main` (a merged PR) deploys automatically
+([.github/workflows/deploy.yml](.github/workflows/deploy.yml)): it runs the tests, builds
+the web app, then over SSH updates the checkout on the server, installs and restarts the
+API with pm2 ([scripts/deploy-server.sh](scripts/deploy-server.sh)), and copies
+`web/dist/` to `/var/www/mano`. nginx serves that folder and passes `/api/` to the API, so
+both share one domain. The Actions tab also has a **Run workflow** button.
 
-```sh
-cd web
-pnpm exec wrangler login   # once
-pnpm run deploy            # builds, then uploads dist/
-```
+### One-time setup
 
-Wrangler prints the URL (`https://mano.<your-subdomain>.workers.dev`).
+On the server (as the user that runs pm2 and owns `/var/www/mano`):
+
+- The repo checked out in `~/mano`, with `api/.env` filled in (see `api/.env.example`;
+  put `MANO_DATABASE_URL` outside the checkout).
+- A deploy key that may log in:
+  `ssh-keygen -t ed25519 -f mano-deploy -N "" -C mano-deploy`, then add
+  `mano-deploy.pub` to `~/.ssh/authorized_keys`.
+
+In GitHub, Settings → Secrets and variables → Actions:
+
+| Secret | Value |
+|---|---|
+| `DEPLOY_SSH_KEY` | contents of the private key `mano-deploy` |
+| `DEPLOY_KNOWN_HOSTS` | output of `ssh-keyscan <server>` |
+| `DEPLOY_HOST` | server hostname or IP |
+| `DEPLOY_USER` | the SSH user, e.g. `glenn` |
+
+Optional variables (defaults in brackets): `DEPLOY_PORT` (22), `DEPLOY_APP_DIR`
+(`~/mano`), `DEPLOY_WEB_DIR` (`/var/www/mano`).
+
+The deploy resets the server checkout to the deployed commit: change files there only
+through git. `api/.env` and the database are not in git, so they stay.
 
 ## Install on iPhone
 

@@ -1,0 +1,70 @@
+# On every push to main (a merged PR): test, build, then deploy the API and the web app to
+# the Hetzner server. See the "Deploy" section of the README for the secrets it needs.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # also a "Run workflow" button in the Actions tab
+
+# One deploy at a time; a newer push waits instead of cancelling one halfway
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4 # version from package.json's packageManager
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Test the API
+        run: pnpm test
+
+      - name: Build the web app and type-check the API
+        run: pnpm build
+
+      - name: Set up SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host server
+            HostName ${{ secrets.DEPLOY_HOST }}
+            User ${{ secrets.DEPLOY_USER }}
+            Port ${{ vars.DEPLOY_PORT || '22' }}
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+          EOF
+
+      # API first: the new web app may call endpoints only the new API has
+      - name: Deploy the API
+        env:
+          APP_DIR: ${{ vars.DEPLOY_APP_DIR || '~/mano' }}
+        run: |
+          ssh server "set -e
+            cd $APP_DIR
+            git fetch --quiet origin main
+            git reset --hard $GITHUB_SHA
+            bash scripts/deploy-server.sh"
+
+      - name: Deploy the web app
+        env:
+          WEB_DIR: ${{ vars.DEPLOY_WEB_DIR || '/var/www/mano' }}
+        # Trailing slash on dist/: copy its contents, not the folder. --delay-updates puts the
+        # new files in place together at the end, so visitors don't get a half-copied app.
+        run: rsync -az --delete --delay-updates web/dist/ "server:$WEB_DIR/"

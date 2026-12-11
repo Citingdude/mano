@@ -2,6 +2,7 @@
   "name": "mano",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@12.28.0",
   "scripts": {
     "dev": "run-p dev:web dev:server",
     "dev:web": "pnpm --filter web dev",

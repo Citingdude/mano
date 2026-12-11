@@ -14,8 +14,10 @@ module.exports = {
       name: 'mano-api',
       cwd: __dirname,
       script: 'src/main.ts',
-      // Node runs the .ts directly; say so, or pm2 picks an interpreter from the extension
-      interpreter: 'node',
+      // Node runs the .ts directly; say so, or pm2 picks an interpreter from the extension.
+      // MANO_NODE picks a specific Node binary (scripts/deploy-server.sh sets it), so the API
+      // can run on a newer Node than pm2 and the other apps.
+      interpreter: process.env.MANO_NODE || 'node',
       node_args: '--env-file-if-exists=.env',
       // One process: SQLite has a single writer, and sessions live in that database
       exec_mode: 'fork',

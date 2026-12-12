@@ -34,10 +34,13 @@ export MANO_NODE="$(command -v node)"
 "$PM2" save >/dev/null
 
 # Wait until the API answers, so a broken deploy fails the workflow
-ADDR="$(grep -E '^MANO_ADDR=' api/.env 2>/dev/null | cut -d= -f2- | tr -d '"'"'"' ' || true)"
+# Read it the way Node's --env-file does: the last MANO_ADDR wins, and a trailing
+# "# comment" and quotes are not part of the value
+ADDR="$(grep -E '^[[:space:]]*MANO_ADDR=' api/.env 2>/dev/null | tail -n 1 | cut -d= -f2- \
+  | sed -E 's/[[:space:]]+#.*$//' | tr -d '"'"'"' [:space:]' || true)"
 ADDR="${ADDR:-127.0.0.1:3000}"
 for _ in $(seq 1 15); do
-  if curl -fsS -o /dev/null "http://$ADDR/api/docs"; then
+  if curl -fsS -o /dev/null "http://$ADDR/api/health"; then
     echo "API is up on $ADDR"
     exit 0
   fi

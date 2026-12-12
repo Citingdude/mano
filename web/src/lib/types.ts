@@ -1,3 +1,5 @@
+import type { Schema } from '@/api/client'
+
 export interface ShiftType {
   id: string
   code: string
@@ -8,15 +10,11 @@ export interface ShiftType {
   fg: string
 }
 
-export interface CalendarEvent {
-  id: string
-  date: string // YYYY-MM-DD
-  title: string
-  /** Wall-clock time HH:MM; absent means no set time */
-  time?: string
-  /** Person id (see lib/people); absent means a shared plan */
-  personId?: string
-}
+/**
+ * A plan on a day: `date` is YYYY-MM-DD, `time` HH:MM (absent: no set time), `personId` a
+ * user id (absent: a shared plan). Generated from the API: see `pnpm generate:types`.
+ */
+export type CalendarEvent = Schema<'CalendarEvent'>
 
 /** The parts of an event the user fills in */
 export type EventFields = Pick<CalendarEvent, 'title' | 'time' | 'personId'>

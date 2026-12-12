@@ -1,0 +1,691 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Mano API",
+    "description": "Backend for Mano, our shared calendar",
+    "version": "0.1.0"
+  },
+  "components": {
+    "securitySchemes": {
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "mano_session"
+      }
+    },
+    "schemas": {
+      "HealthResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "Always \"ok\" when the server answers"
+          },
+          "serverVersion": {
+            "type": "string",
+            "description": "The server version, from package.json"
+          }
+        },
+        "required": [
+          "status",
+          "serverVersion"
+        ],
+        "description": "Whether the server is up, and which version is running"
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Login name, also the person id used in the calendar (e.g. \"glenn\")"
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "description": "A logged-in user, as the API returns it"
+      },
+      "ErrorBody": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "What went wrong, in English (meant for developers, not for showing in the app)"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "description": "The JSON body of every error response"
+      },
+      "LoginRequest": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "password"
+        ],
+        "description": "Username and password"
+      },
+      "CalendarData": {
+        "type": "object",
+        "properties": {
+          "shifts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Date → shift type id"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalendarEvent"
+            },
+            "description": "Sorted by date, then time (untimed first)"
+          }
+        },
+        "required": [
+          "shifts",
+          "events"
+        ],
+        "description": "Everything in the calendar (or in the requested range)"
+      },
+      "CalendarEvent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Made by the app, e.g. \"mbx3k2a9f1\""
+          },
+          "date": {
+            "$ref": "#/components/schemas/Date"
+          },
+          "title": {
+            "type": "string"
+          },
+          "time": {
+            "$ref": "#/components/schemas/Time"
+          },
+          "personId": {
+            "type": "string",
+            "description": "Whose plan it is; none means a shared plan"
+          }
+        },
+        "required": [
+          "id",
+          "date",
+          "title"
+        ],
+        "description": "A plan on a day"
+      },
+      "Date": {
+        "type": "string",
+        "format": "date",
+        "description": "A calendar date, `YYYY-MM-DD`",
+        "example": "2026-12-24"
+      },
+      "Time": {
+        "type": "string",
+        "pattern": "^\\d{2}:\\d{2}$",
+        "description": "A time of day, `HH:MM` (24-hour)",
+        "example": "18:30"
+      },
+      "Shift": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "$ref": "#/components/schemas/Date"
+          },
+          "shiftTypeId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "shiftTypeId"
+        ],
+        "description": "A day's shift"
+      },
+      "SetShiftRequest": {
+        "type": "object",
+        "properties": {
+          "shiftTypeId": {
+            "type": "string",
+            "description": "A shift type id from the app, e.g. \"vroege\""
+          }
+        },
+        "required": [
+          "shiftTypeId"
+        ]
+      },
+      "EventInput": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "$ref": "#/components/schemas/Date"
+          },
+          "title": {
+            "type": "string"
+          },
+          "time": {
+            "$ref": "#/components/schemas/Time"
+          },
+          "personId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "title"
+        ],
+        "description": "An event's fields; the id is in the URL"
+      },
+      "ImportResult": {
+        "type": "object",
+        "properties": {
+          "shifts": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "events": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "shifts",
+          "events"
+        ],
+        "description": "How much an import stored"
+      },
+      "ImportRequest": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Must be 1"
+          },
+          "shifts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Date → shift type id"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalendarEvent"
+            }
+          }
+        },
+        "required": [
+          "version",
+          "shifts",
+          "events"
+        ],
+        "description": "An export file from the app (the Exporteren menu item)"
+      }
+    },
+    "parameters": {}
+  },
+  "paths": {
+    "/api/health": {
+      "get": {
+        "operationId": "health",
+        "tags": [
+          "system"
+        ],
+        "summary": "Check that the server is running",
+        "responses": {
+          "200": {
+            "description": "The server is running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "operationId": "login",
+        "tags": [
+          "auth"
+        ],
+        "summary": "Log in",
+        "description": "Sets the session cookie and returns the user.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Wrong username or password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "operationId": "logout",
+        "tags": [
+          "auth"
+        ],
+        "summary": "Log out",
+        "description": "Ends the session and clears the cookie. Always succeeds, even without a session.",
+        "responses": {
+          "204": {
+            "description": "Logged out"
+          }
+        }
+      }
+    },
+    "/api/auth/me": {
+      "get": {
+        "operationId": "me",
+        "tags": [
+          "auth"
+        ],
+        "summary": "The logged-in user",
+        "description": "The app calls this when it opens, which also extends the session.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The logged-in user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/calendar": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "operationId": "get_calendar",
+        "summary": "Get the calendar",
+        "description": "Shifts and events, optionally limited to a range of dates.",
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/Date"
+            },
+            "required": false,
+            "description": "First date, e.g. 2026-12-01",
+            "name": "from",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/Date"
+            },
+            "required": false,
+            "description": "Last date, e.g. 2026-12-31",
+            "name": "to",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The calendar",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarData"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shifts/{date}": {
+      "put": {
+        "tags": [
+          "calendar"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "operationId": "set_shift",
+        "summary": "Set a day's shift",
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/Date"
+            },
+            "required": true,
+            "description": "The day",
+            "name": "date",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetShiftRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Shift"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid date or shift type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "calendar"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "operationId": "delete_shift",
+        "summary": "Clear a day's shift",
+        "description": "Succeeds when the day has no shift too, so it's safe to repeat.",
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/Date"
+            },
+            "required": true,
+            "description": "The day",
+            "name": "date",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Cleared"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/events/{id}": {
+      "put": {
+        "tags": [
+          "calendar"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "operationId": "put_event",
+        "summary": "Save an event",
+        "description": "Creates the event, or replaces it if the id exists. The app makes the id, so it can show the event right away and safely retry, and undo puts a removed event back.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path",
+            "description": "The event id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved; the title comes back trimmed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarEvent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "calendar"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "operationId": "delete_event",
+        "summary": "Remove an event",
+        "description": "Succeeds when the event doesn't exist too, so it's safe to repeat.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path",
+            "description": "The event id"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/import": {
+      "post": {
+        "tags": [
+          "calendar"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "operationId": "import",
+        "summary": "Import an export file",
+        "description": "Merges it into the calendar the way the app does: on the same day the file's shift wins, events are combined by id, nothing is deleted. All or nothing: when one item is invalid, nothing is stored.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Imported",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid file; nothing was stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "webhooks": {}
+}

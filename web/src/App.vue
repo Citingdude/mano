@@ -49,6 +49,8 @@ document.addEventListener('visibilitychange', onVisible)
 window.addEventListener('online', sync)
 const timer = setInterval(sync, REFRESH_MS)
 
+console.log('TEST')
+
 onUnmounted(() => {
   document.removeEventListener('visibilitychange', onVisible)
   window.removeEventListener('online', sync)

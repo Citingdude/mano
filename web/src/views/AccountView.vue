@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
 import { MIN_PASSWORD_CHARS, useAuthStore, type ChangePasswordResult } from '@/stores/auth'
@@ -38,10 +38,24 @@ function fail(message: string, field?: Field) {
   if (field) inputs[field].value?.select()
 }
 
+/**
+ * Fields left with an invalid value (empty, too short), like :user-invalid: set when the
+ * user leaves the field, then kept up to date while they type. Done here, not in CSS,
+ * because :has(:user-invalid) freezes Safari on iOS.
+ */
+const userInvalid = reactive<Record<Field, boolean>>({ current: false, new: false, repeat: false })
+
+function left(field: Field) {
+  userInvalid[field] = !inputs[field].value?.validity.valid
+}
+
 /** Typing in the field an error was about clears its invalid state */
 function edited(field: Field) {
   if (invalid.value === field) invalid.value = null
+  if (userInvalid[field]) left(field)
 }
+
+const isInvalid = (field: Field) => invalid.value === field || userInvalid[field] || undefined
 
 async function onSubmit() {
   if (pending.value) return
@@ -67,6 +81,7 @@ async function onSubmit() {
     newPassword.value = ''
     repeatPassword.value = ''
     showPasswords.value = false
+    Object.assign(userInvalid, { current: false, new: false, repeat: false })
     success.value = 'Wachtwoord gewijzigd. Je andere apparaten zijn uitgelogd.'
     return
   }
@@ -148,10 +163,11 @@ const describedBy = (field: Field, hint?: string) =>
                   enterkeyhint="next"
                   placeholder="Vereist"
                   required
-                  :aria-invalid="invalid === 'current' || undefined"
+                  :aria-invalid="isInvalid('current')"
                   :aria-describedby="describedBy('current')"
                   :class="inputClass"
                   @input="edited('current')"
+                  @blur="left('current')"
                 />
               </label>
 
@@ -171,10 +187,11 @@ const describedBy = (field: Field, hint?: string) =>
                   :placeholder="`Minstens ${MIN_PASSWORD_CHARS} tekens`"
                   :minlength="MIN_PASSWORD_CHARS"
                   required
-                  :aria-invalid="invalid === 'new' || undefined"
+                  :aria-invalid="isInvalid('new')"
                   :aria-describedby="describedBy('new', 'new-password-hint')"
                   :class="inputClass"
                   @input="edited('new')"
+                  @blur="left('new')"
                 />
               </label>
 
@@ -193,10 +210,11 @@ const describedBy = (field: Field, hint?: string) =>
                   enterkeyhint="done"
                   placeholder="Nog een keer"
                   required
-                  :aria-invalid="invalid === 'repeat' || undefined"
+                  :aria-invalid="isInvalid('repeat')"
                   :aria-describedby="describedBy('repeat')"
                   :class="inputClass"
                   @input="edited('repeat')"
+                  @blur="left('repeat')"
                 />
               </label>
 
@@ -237,8 +255,7 @@ const describedBy = (field: Field, hint?: string) =>
 
 <style scoped>
 /* A field with a problem: its label turns red. After the user leaves it with an invalid
-   value (:user-invalid, not while still typing), or when an error names it. */
-.row:has(input:user-invalid) > span,
+   value (not while still typing), or when an error names it. */
 .row:has(input[aria-invalid='true']) > span {
   color: var(--color-danger);
 }

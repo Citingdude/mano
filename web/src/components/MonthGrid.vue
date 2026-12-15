@@ -238,7 +238,7 @@ watch(
         >
           <span class="flex justify-center">
             <span
-              class="num grid size-8 place-items-center rounded-full text-[19px] leading-none tabular-nums sm:size-7 sm:text-base"
+              class="num grid size-8 place-items-center rounded-full text-base leading-none tabular-nums sm:size-7 sm:text-sm"
               :class="[d.isToday ? 'today' : '', d.isWeekend && !d.isToday ? 'text-secondary' : '']"
               >{{ d.day }}</span
             >

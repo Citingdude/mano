@@ -1,5 +1,32 @@
 @import 'tailwindcss';
 
+/* Look and feel borrowed from iOS Calendar (light): system red for today, grouped grey
+   backgrounds behind white cards, frosted pill buttons floating over the content */
+@theme {
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Segoe UI', Roboto, sans-serif;
+  --color-accent: #000;
+  --color-danger: #ff3b30;
+  --color-canvas: #f2f2f7;
+  --color-separator: rgb(60 60 67 / 0.18);
+  --color-secondary: rgb(60 60 67 / 0.6);
+}
+
+/* Frosted pill: buttons that float over the page, like iOS toolbars */
+@utility glass {
+  background-color: rgb(255 255 255 / 0.78);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 0.08),
+    0 4px 16px rgb(0 0 0 / 0.08);
+}
+
+body {
+  -webkit-font-smoothing: antialiased;
+  color: #000;
+}
+
 /* Native modal dialogs: keep scroll gestures from chaining to the page behind them */
 dialog:modal {
   overscroll-behavior: contain;
@@ -57,8 +84,8 @@ h3 {
   overflow: clip;
 }
 /* Plain bar ⇄ fill bar: no stretching. Both stay at their own size, pinned to the
-   bottom, so the dark fill bar rises like a drawer as the group grows (and sinks as it
-   shrinks), while the new bar fades in over the old one. */
+   bottom. The new bar shows as is (the fill card plays its own entrance inside it),
+   while the old one fades away underneath. */
 ::view-transition-old(bottom-bar),
 ::view-transition-new(bottom-bar) {
   height: 100%;
@@ -66,14 +93,14 @@ h3 {
   object-position: bottom;
   mix-blend-mode: normal;
 }
-::view-transition-old(bottom-bar) {
+::view-transition-new(bottom-bar) {
   animation: none;
 }
-::view-transition-new(bottom-bar) {
-  animation: bar-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+::view-transition-old(bottom-bar) {
+  animation: bar-out 0.15s ease-in both;
 }
-@keyframes bar-in {
-  from {
+@keyframes bar-out {
+  to {
     opacity: 0;
   }
 }

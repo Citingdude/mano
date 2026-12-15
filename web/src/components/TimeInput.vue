@@ -10,17 +10,17 @@ defineProps<{ placeholder?: string }>()
 </script>
 
 <template>
-  <span class="relative inline-grid justify-self-start">
+  <span class="relative inline-grid">
     <input
       v-model="model"
       type="time"
       v-bind="$attrs"
-      class="time min-h-11 w-32 rounded-lg border border-gray-300 bg-white px-3 text-base"
+      class="time min-h-9 w-34 rounded-lg bg-canvas px-3 text-base tabular-nums"
       :class="{ empty: !model }"
     />
     <span
       v-if="!model"
-      class="placeholder pointer-events-none absolute inset-y-0 left-3 flex items-center text-base text-gray-400"
+      class="placeholder pointer-events-none absolute inset-y-0 left-3 flex items-center text-base text-gray-500"
       aria-hidden="true"
     >
       {{ placeholder ?? 'Tijd' }}

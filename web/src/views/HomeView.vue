@@ -7,6 +7,8 @@ import PlanSheet from '@/components/PlanSheet.vue'
 import ShiftSheet from '@/components/ShiftSheet.vue'
 import type { CalendarEvent } from '@/lib/types'
 import DataMenu from '@/components/DataMenu.vue'
+import AppIcon from '@/components/AppIcon.vue'
+import UndoToast from '@/components/UndoToast.vue'
 import { dateKey } from '@/lib/date'
 import { viewTransition } from '@/lib/motion'
 import { useMediaQuery, WIDE } from '@/lib/media'
@@ -31,29 +33,34 @@ const sheet = ref<
   { kind: 'plan'; date: string; eventId?: string } | { kind: 'shift'; date: string } | null
 >(null)
 
-/** The plan just deleted, offered for undo for a few seconds */
+/** The plan just deleted, offered for undo for a few seconds (UndoToast times it) */
 const removed = ref<CalendarEvent | null>(null)
-let removedTimer: ReturnType<typeof setTimeout> | undefined
 
 function onRemoved(e: CalendarEvent) {
   removed.value = e
-  clearTimeout(removedTimer)
-  removedTimer = setTimeout(() => (removed.value = null), 6000)
 }
 
 function undoRemove() {
   if (removed.value) store.restoreEvent(removed.value)
   removed.value = null
-  clearTimeout(removedTimer)
 }
 
-const monthLabel = computed(() =>
-  month.value.toLocaleDateString('nl-BE', { month: 'long', year: 'numeric' }),
+const monthName = computed(() => month.value.toLocaleDateString('nl-BE', { month: 'long' }))
+const isThisYear = computed(() => month.value.getFullYear() === now.getFullYear())
+/** The day the + button adds a plan to: the open one, else today */
+const addLabel = computed(() =>
+  new Date(`${selected.value ?? today}T00:00:00`).toLocaleDateString('nl-BE', {
+    day: 'numeric',
+    month: 'long',
+  }),
 )
 const isThisMonth = computed(
   () =>
     month.value.getFullYear() === now.getFullYear() && month.value.getMonth() === now.getMonth(),
 )
+
+/** Already showing today: the Vandaag button has nothing to do */
+const atToday = computed(() => isThisMonth.value && (!selected.value || selected.value === today))
 
 const monthOf = (key: string) => key.slice(0, 7)
 
@@ -151,38 +158,46 @@ watch(filling, (on) => {
 </script>
 
 <template>
-  <div class="mx-auto flex h-dvh max-w-3xl flex-col lg:max-w-6xl">
-    <header
-      class="flex items-center gap-1 px-1 pt-[max(0.5rem,env(safe-area-inset-top))] pb-1 sm:px-2"
-    >
-      <button
-        type="button"
-        class="grid size-11 place-items-center rounded-full text-3xl leading-none hover:bg-gray-100"
-        aria-label="Vorige maand"
-        @click="shift(-1)"
-      >
-        <span aria-hidden="true">‹</span>
-      </button>
-      <h1 class="flex-1 text-center text-lg font-bold capitalize" aria-live="polite">
-        {{ monthLabel }}
-      </h1>
-      <button
-        type="button"
-        class="grid size-11 place-items-center rounded-full text-3xl leading-none hover:bg-gray-100"
-        aria-label="Volgende maand"
-        @click="shift(1)"
-      >
-        <span aria-hidden="true">›</span>
-      </button>
-      <button
-        type="button"
-        class="min-h-9 rounded-full border border-gray-300 px-3 text-sm font-semibold"
-        :class="isThisMonth && (!selected || selected === today) && 'invisible'"
-        @click="goToday"
-      >
-        Vandaag
-      </button>
-      <DataMenu />
+  <div class="mx-auto flex h-dvh max-w-3xl flex-col bg-white lg:max-w-6xl">
+    <header class="px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 sm:px-4">
+      <!-- Month in the middle, the pills either side: one row, so the grid gets the height -->
+      <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+        <div class="glass flex items-center justify-self-start rounded-full p-0.5">
+          <button
+            type="button"
+            class="grid size-10 place-items-center rounded-full active:bg-black/5"
+            aria-label="Vorige maand"
+            @click="shift(-1)"
+          >
+            <AppIcon name="chevron-left" class="size-5" />
+          </button>
+          <button
+            type="button"
+            class="grid size-10 place-items-center rounded-full active:bg-black/5"
+            aria-label="Volgende maand"
+            @click="shift(1)"
+          >
+            <AppIcon name="chevron-right" class="size-5" />
+          </button>
+        </div>
+        <h1 class="text-center text-lg leading-tight font-bold tracking-tight" aria-live="polite">
+          <span class="capitalize">{{ monthName }}</span>
+          <span v-if="!isThisYear" class="ml-1 font-semibold text-secondary">{{
+            month.getFullYear()
+          }}</span>
+        </h1>
+        <div class="glass flex items-center justify-self-end rounded-full p-0.5">
+          <button
+            type="button"
+            class="grid size-10 place-items-center rounded-full active:bg-black/5"
+            :aria-label="`Plan toevoegen op ${addLabel}`"
+            @click="sheet = { kind: 'plan', date: selected ?? today }"
+          >
+            <AppIcon name="plus" class="size-5" />
+          </button>
+          <DataMenu />
+        </div>
+      </div>
     </header>
 
     <!-- Phones and tablets: the day's details below the month. Wide screens: beside it. -->
@@ -211,7 +226,7 @@ watch(filling, (on) => {
         <!-- Wide screens keep the panel: say what goes there -->
         <p
           v-else
-          class="day-agenda mt-6 hidden rounded-xl border-2 border-dashed border-gray-200 px-4 py-10 text-center text-sm text-balance text-gray-500 lg:block"
+          class="day-agenda mt-6 hidden rounded-2xl bg-canvas px-4 py-10 text-center text-sm text-balance text-secondary lg:block"
         >
           <template v-if="layout.filling"
             >Klik op dagen in de maand om de shift in te vullen</template
@@ -221,32 +236,33 @@ watch(filling, (on) => {
       </aside>
     </main>
 
-    <ShiftPalette
-      class="bottom-bar"
-      v-model:active="filling"
-      v-model:stamp="stamp"
-      :nudge="nudge"
-    />
+    <ShiftPalette class="bottom-bar" v-model:active="filling" v-model:stamp="stamp" :nudge="nudge">
+      <button
+        type="button"
+        class="glass min-h-11 rounded-full px-5 font-semibold transition-opacity"
+        :class="atToday && 'pointer-events-none opacity-0'"
+        :tabindex="atToday ? -1 : undefined"
+        :aria-hidden="atToday || undefined"
+        @click="goToday"
+      >
+        Vandaag
+      </button>
+    </ShiftPalette>
 
-    <!-- Undo for a deleted plan -->
+    <!-- Undo for a deleted plan: a banner at the top, clear of the thumb-zone controls -->
     <div
-      class="pointer-events-none fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-20 flex justify-center px-4"
+      class="pointer-events-none fixed inset-x-0 top-[max(0.5rem,env(safe-area-inset-top))] z-30 flex justify-center px-3"
       aria-live="polite"
     >
       <Transition name="toast">
-        <div
+        <UndoToast
           v-if="removed"
-          class="pointer-events-auto flex max-w-sm min-w-0 items-center gap-2 rounded-xl bg-gray-900 py-1 pr-1 pl-4 text-sm text-white shadow-lg"
-        >
-          <span class="min-w-0 flex-1 truncate">‘{{ removed.title }}’ verwijderd</span>
-          <button
-            type="button"
-            class="min-h-11 shrink-0 rounded-lg px-3 font-semibold text-amber-300 active:bg-white/10"
-            @click="undoRemove"
-          >
-            Ongedaan maken
-          </button>
-        </div>
+          :key="removed.id"
+          title="Plan verwijderd"
+          :detail="removed.title"
+          @undo="undoRemove"
+          @dismiss="removed = null"
+        />
       </Transition>
     </div>
 
@@ -263,22 +279,26 @@ watch(filling, (on) => {
 </template>
 
 <style scoped>
-/* Undo notice: rise and fade in, sink and fade out */
+/* Undo banner: drops in from the top with a little overshoot, slides back up to leave */
 .toast-enter-active {
   transition:
     opacity 0.2s ease-out,
-    translate 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+    translate 0.4s cubic-bezier(0.34, 1.3, 0.64, 1);
 }
 .toast-leave-active {
   transition:
-    opacity 0.15s ease-in,
-    translate 0.15s ease-in;
+    opacity 0.18s ease-in,
+    translate 0.2s ease-in;
 }
 .toast-enter-from,
 .toast-leave-to {
   opacity: 0;
   @media (prefers-reduced-motion: no-preference) {
-    translate: 0 1rem;
+    translate: 0 -120%;
   }
+}
+/* Swiped away: the swipe already carried it off; just fade what's left */
+.toast-leave-active[data-swiped] {
+  transition: opacity 0.16s ease-in;
 }
 </style>

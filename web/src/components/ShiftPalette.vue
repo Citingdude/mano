@@ -44,82 +44,86 @@ watch(stamp, async (id) => {
 </script>
 
 <template>
+  <!-- Plain bar: two floating pills, like the iOS Calendar toolbar. The left one comes from the parent. -->
   <div
     v-if="!active"
-    class="border-t border-gray-200 bg-white px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+    class="flex items-center justify-between gap-2 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4"
   >
+    <slot />
     <button
       type="button"
-      class="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-gray-100 font-semibold text-gray-800 active:bg-gray-200"
+      class="glass flex min-h-11 items-center gap-2 rounded-full pr-5 pl-3.5 font-semibold"
       @click="active = true"
     >
-      <span class="flex gap-0.5" aria-hidden="true">
+      <span class="grid grid-cols-2 gap-0.5" aria-hidden="true">
         <span
-          v-for="t in store.shiftTypes.slice(0, 3)"
+          v-for="t in store.shiftTypes.slice(0, 4)"
           :key="t.id"
-          class="size-3 rounded-sm"
-          :style="{ backgroundColor: t.bg }"
+          class="size-2 rounded-[3px]"
+          :style="{ backgroundColor: t.fg }"
         />
       </span>
       Shifts invullen
     </button>
   </div>
 
-  <div
-    v-else
-    class="border-t border-gray-200 bg-white px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
-    role="group"
-    aria-label="Shifts invullen"
-  >
-    <div class="mb-1.5 flex items-center gap-2">
-      <p
-        :key="props.nudge"
-        class="flex-1 text-sm text-gray-600 [&_b]:font-semibold [&_b]:text-gray-900"
-        :class="props.nudge && !stamp ? 'nudge text-amber-700' : ''"
-        aria-live="polite"
-      >
-        <template v-if="stamp === 'clear'">Tik op dagen om de shift te <b>wissen</b></template>
-        <template v-else-if="current">
-          Tik op dagen voor <b>{{ current.code }} {{ shiftName(current) }}</b>
-          <span class="text-gray-400">&nbsp;· nog eens tikken wist</span>
-        </template>
-        <template v-else>Kies eerst een shift, tik dan op dagen</template>
-      </p>
-      <button
-        type="button"
-        class="min-h-9 shrink-0 rounded-full bg-gray-900 px-4 text-sm font-semibold text-white"
-        @click="active = false"
-      >
-        Klaar
-      </button>
-    </div>
-    <!-- The same tiles as the Shift sheet, in one scrolling row -->
-    <div ref="row" class="-mx-3 flex scroll-px-3 gap-2 overflow-x-auto px-3 py-1">
-      <button
-        v-for="t in store.shiftTypes"
-        :key="t.id"
-        type="button"
-        class="chip"
-        :class="stamp === t.id ? 'on' : stamp ? 'off' : ''"
-        :style="{ backgroundColor: t.bg, color: t.fg }"
-        :aria-label="shiftName(t)"
-        :aria-pressed="stamp === t.id"
-        @click="stamp = stamp === t.id ? null : t.id"
-      >
-        <span class="font-bold">{{ t.code }}</span>
-        <span class="max-w-full truncate text-xs">{{ t.label }}</span>
-        <span v-if="t.hours" class="text-[11px] opacity-80">{{ t.hours }}</span>
-      </button>
-      <button
-        type="button"
-        class="chip border-2 border-dashed border-gray-300 bg-white text-gray-600"
-        :class="stamp === 'clear' ? 'on' : stamp ? 'off' : ''"
-        :aria-pressed="stamp === 'clear'"
-        @click="stamp = stamp === 'clear' ? null : 'clear'"
-      >
-        <span class="font-bold" aria-hidden="true">✕</span>
-        <span class="text-xs">Wissen</span>
-      </button>
+  <div v-else class="px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+    <div
+      class="panel glass rounded-[1.75rem] px-3 pt-2.5 pb-2"
+      role="group"
+      aria-label="Shifts invullen"
+    >
+      <div class="mb-1.5 flex items-center gap-2">
+        <p
+          :key="props.nudge"
+          class="flex-1 pl-1 text-sm text-secondary [&_b]:font-semibold [&_b]:text-black"
+          :class="props.nudge && !stamp ? 'nudge text-amber-700' : ''"
+          aria-live="polite"
+        >
+          <template v-if="stamp === 'clear'">Tik op dagen om de shift te <b>wissen</b></template>
+          <template v-else-if="current">
+            Tik op dagen voor <b>{{ current.code }} {{ shiftName(current) }}</b>
+            <span class="opacity-70">&nbsp;· nog eens tikken wist</span>
+          </template>
+          <template v-else>Kies eerst een shift, tik dan op dagen</template>
+        </p>
+        <button
+          type="button"
+          class="min-h-9 shrink-0 rounded-full bg-black px-4 text-sm font-semibold text-white"
+          @click="active = false"
+        >
+          Klaar
+        </button>
+      </div>
+      <!-- The same tiles as the Shift sheet, in one scrolling row -->
+      <div ref="row" class="row -mx-3 flex scroll-px-3 gap-2 overflow-x-auto px-3 py-1">
+        <button
+          v-for="t in store.shiftTypes"
+          :key="t.id"
+          type="button"
+          class="chip"
+          :class="stamp === t.id ? 'on' : stamp ? 'off' : ''"
+          :style="{ backgroundColor: t.bg, color: t.fg }"
+          :aria-label="shiftName(t)"
+          :aria-pressed="stamp === t.id"
+          @click="stamp = stamp === t.id ? null : t.id"
+        >
+          <span class="font-bold">{{ t.code }}</span>
+          <span class="max-w-full truncate text-xs">{{ t.label }}</span>
+          <span v-if="t.hours" class="text-[11px] opacity-80">{{ t.hours }}</span>
+        </button>
+        <button
+          type="button"
+          class="chip border-2 border-dashed border-danger/40 bg-white/60 text-danger"
+          :style="{ '--i': store.shiftTypes.length }"
+          :class="stamp === 'clear' ? 'on' : stamp ? 'off' : ''"
+          :aria-pressed="stamp === 'clear'"
+          @click="stamp = stamp === 'clear' ? null : 'clear'"
+        >
+          <span class="font-bold" aria-hidden="true">✕</span>
+          <span class="text-xs">Wissen</span>
+        </button>
+      </div>
     </div>
   </div>
 </template>
@@ -135,13 +139,16 @@ watch(stamp, async (id) => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  border-radius: 0.5rem;
+  border-radius: 0.875rem;
   padding: 0.25rem;
   line-height: 1.25;
   text-align: center;
   transition:
     opacity 0.2s cubic-bezier(0.2, 0.8, 0.2, 1),
     scale 0.12s ease-out;
+}
+.row {
+  scrollbar-width: none;
 }
 /* Once a shift is chosen, the others step back */
 .chip.off {
@@ -199,8 +206,35 @@ watch(stamp, async (id) => {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* Opening: the card rises out of the "Shifts invullen" pill (bottom right), then
+     the tiles cascade in from the right, the way the row scrolls */
+  .panel {
+    transform-origin: 85% 100%;
+    animation: panel-in 0.42s cubic-bezier(0.32, 1.25, 0.6, 1) both;
+  }
+  .chip {
+    animation: chip-in 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation-delay: calc(80ms + min(var(--i), 6) * 30ms);
+  }
   .nudge {
     animation: nudge 0.4s ease-in-out;
+  }
+}
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    scale: 0.75 0.6;
+    translate: 0 1rem;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+@keyframes chip-in {
+  from {
+    opacity: 0;
+    translate: 1.5rem 0;
+    scale: 0.9;
   }
 }
 @keyframes nudge {

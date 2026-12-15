@@ -3,6 +3,7 @@ import { onMounted, ref, useId } from 'vue'
 import { polyfillClosedBy } from '@/lib/dialog'
 import { closeAnimated } from '@/lib/motion'
 import { prefersReducedMotion } from '@/lib/swipe'
+import AppIcon from './AppIcon.vue'
 
 /**
  * A native modal shown as a bottom sheet: Esc, back gesture, tap outside
@@ -82,30 +83,32 @@ function onDragEnd(e: PointerEvent) {
     closedby="any"
     autofocus
     :aria-labelledby="titleId"
-    class="sheet mx-auto mt-auto w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white px-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-xl"
+    class="sheet mx-auto mt-auto w-full max-w-lg overflow-y-auto rounded-t-[1.75rem] bg-canvas px-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl"
     @cancel="onCancel"
     @close="emit('close')"
   >
     <div
-      class="drag sticky top-0 z-10 -mx-4 bg-white px-4 pt-2 pb-2"
+      class="drag sticky top-0 z-10 -mx-4 bg-canvas px-4 pt-1.5 pb-3"
       @pointerdown="onDragStart"
       @pointermove="onDragMove"
       @pointerup="onDragEnd"
       @pointercancel="onDragEnd"
     >
-      <div class="mx-auto mb-1 h-1.5 w-10 rounded-full bg-gray-300" aria-hidden="true" />
+      <div class="mx-auto mb-2 h-[5px] w-9 rounded-full bg-black/15" aria-hidden="true" />
       <div class="flex items-center justify-between gap-2">
         <div class="min-w-0">
-          <h1 :id="titleId" class="truncate text-lg font-semibold">{{ title }}</h1>
+          <h1 :id="titleId" class="truncate text-xl font-bold tracking-tight">{{ title }}</h1>
           <slot name="subtitle" />
         </div>
         <button
           type="button"
-          class="-mr-2 grid size-11 shrink-0 place-items-center rounded-full text-xl text-gray-500 active:bg-gray-100"
+          class="-mr-1.5 grid size-11 shrink-0 place-items-center rounded-full"
           aria-label="Sluiten"
           @click="close"
         >
-          <span aria-hidden="true">✕</span>
+          <span class="grid size-8 place-items-center rounded-full bg-black/5 text-secondary">
+            <AppIcon name="xmark" class="size-4" />
+          </span>
         </button>
       </div>
     </div>
@@ -121,7 +124,7 @@ function onDragEnd(e: PointerEvent) {
   max-height: calc(90dvh - var(--keyboard-inset, 0px));
 }
 .sheet::backdrop {
-  background-color: rgb(0 0 0 / 0.3);
+  background-color: rgb(0 0 0 / 0.25);
 }
 .drag {
   touch-action: none;

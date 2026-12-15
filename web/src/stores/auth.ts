@@ -6,6 +6,12 @@ export type User = Schema<'User'>
 
 export type LoginResult = 'ok' | 'invalid' | 'offline' | 'error'
 
+/** `wrong`: the current password; `tooShort`: the new one */
+export type ChangePasswordResult = 'ok' | 'wrong' | 'tooShort' | 'offline' | 'error'
+
+/** The shortest password the server accepts (MIN_PASSWORD_CHARS in api/src/users/users.ts) */
+export const MIN_PASSWORD_CHARS = 8
+
 /** The last known user, so the installed app still opens offline */
 const STORAGE_KEY = 'mano:user'
 
@@ -82,6 +88,26 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  /** Changes the password. Other devices are logged out; this one stays logged in. */
+  async function changePassword(
+    currentPassword: string,
+    newPassword: string,
+  ): Promise<ChangePasswordResult> {
+    try {
+      const { response } = await api.PUT('/api/auth/password', {
+        body: { currentPassword, newPassword },
+      })
+      if (response.ok) return 'ok'
+      if (response.status === 403) return 'wrong'
+      if (response.status === 400) return 'tooShort'
+      // The session ran out meanwhile: App.vue sends you to the login page
+      if (response.status === 401) setUser(null)
+      return 'error'
+    } catch {
+      return 'offline'
+    }
+  }
+
   async function logout() {
     try {
       await api.POST('/api/auth/logout')
@@ -91,5 +117,5 @@ export const useAuthStore = defineStore('auth', () => {
     setUser(null)
   }
 
-  return { user, check, ready, login, logout }
+  return { user, check, ready, login, changePassword, logout }
 })

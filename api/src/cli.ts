@@ -11,6 +11,7 @@ import {
   MIN_PASSWORD_CHARS,
   addUser,
   hashPassword,
+  isLongEnough,
   isValidId,
   setPasswordHash,
 } from './users/users.ts'
@@ -46,7 +47,7 @@ export async function setPasswordCommand(id: string) {
 /** Asks for a password twice, without showing what's typed. */
 async function askNewPassword(): Promise<string> {
   const password = await askHidden('Password: ')
-  if ([...password].length < MIN_PASSWORD_CHARS) {
+  if (!isLongEnough(password)) {
     throw new CliError(`use at least ${MIN_PASSWORD_CHARS} characters`)
   }
   if ((await askHidden('Again: ')) !== password) {

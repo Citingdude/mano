@@ -170,6 +170,54 @@ describe('calendar', () => {
   })
 })
 
+describe('changing the password', () => {
+  /** Logs in as glenn without touching `cookie`: another device */
+  async function otherDevice(password: string) {
+    const res = await app.request('/api/auth/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ username: 'glenn', password }),
+    })
+    return { status: res.status, cookie: (res.headers.get('set-cookie') ?? '').split(';')[0]! }
+  }
+
+  test('needs the current password', async () => {
+    const res = await request('PUT', '/api/auth/password', {
+      currentPassword: 'nope',
+      newPassword: 'new password',
+    })
+    assert.equal(res.status, 403)
+    assert.deepEqual(await res.json(), { message: 'Wrong current password' })
+  })
+
+  test('refuses a short new password', async () => {
+    const res = await request('PUT', '/api/auth/password', {
+      currentPassword: 'correct horse',
+      newPassword: 'short',
+    })
+    assert.equal(res.status, 400)
+    assert.deepEqual(await res.json(), { message: 'use at least 8 characters' })
+  })
+
+  test('logs out other devices, not this one', async () => {
+    const other = await otherDevice('correct horse')
+    assert.equal(other.status, 200)
+
+    const res = await request('PUT', '/api/auth/password', {
+      currentPassword: 'correct horse',
+      newPassword: 'new password',
+    })
+    assert.equal(res.status, 204)
+
+    assert.equal((await request('GET', '/api/auth/me')).status, 200)
+    const otherMe = await app.request('/api/auth/me', { headers: { cookie: other.cookie } })
+    assert.equal(otherMe.status, 401)
+
+    assert.equal((await otherDevice('correct horse')).status, 401)
+    assert.equal((await otherDevice('new password')).status, 200)
+  })
+})
+
 describe('logging out', () => {
   test('ends the session', async () => {
     const res = await request('POST', '/api/auth/logout')

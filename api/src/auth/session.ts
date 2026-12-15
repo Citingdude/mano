@@ -62,6 +62,13 @@ export function endAllSessions(userId: string) {
   db().prepare('DELETE FROM sessions WHERE user_id = ?').run(userId)
 }
 
+/** Ends all of a user's sessions but `keepToken`'s: every other device is logged out. */
+export function endOtherSessions(userId: string, keepToken: string) {
+  db()
+    .prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?')
+    .run(userId, hashToken(keepToken))
+}
+
 /** The user a token belongs to, if the session exists and hasn't run out */
 export function findSessionUser(token: string): User | null {
   const row = db()

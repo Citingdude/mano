@@ -30,6 +30,11 @@ export function isValidId(id: string): boolean {
   return /^[a-z0-9-]+$/.test(id)
 }
 
+/** Whether a new password is long enough. Counts characters, not UTF-16 code units. */
+export function isLongEnough(password: string): boolean {
+  return [...password].length >= MIN_PASSWORD_CHARS
+}
+
 /**
  * Hashes a password with Argon2id and a fresh random salt, in the PHC string format
  * (`$argon2id$v=19$m=...$salt$hash`), so the parameters are stored with the hash.

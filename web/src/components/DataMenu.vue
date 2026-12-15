@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, useId } from 'vue'
+import { useRouter } from 'vue-router'
 import { exportBackup, readBackup } from '@/lib/backup'
 import { polyfillClosedBy } from '@/lib/dialog'
 import { useAuthStore } from '@/stores/auth'
@@ -7,6 +8,7 @@ import { useCalendarStore, type Persisted } from '@/stores/calendar'
 
 const store = useCalendarStore()
 const auth = useAuthStore()
+const router = useRouter()
 const triggerId = useId()
 const menuId = useId()
 const dialogTitleId = useId()
@@ -84,6 +86,11 @@ function onMenuFocusout(e: FocusEvent) {
 async function onExport() {
   menu.value?.hidePopover()
   await exportBackup(store.snapshot())
+}
+
+function onAccount() {
+  menu.value?.hidePopover()
+  void router.push({ name: 'account' })
 }
 
 // App.vue moves to the login page once the user is gone
@@ -185,12 +192,21 @@ function onDialogClose() {
           type="button"
           :role="hasFocusgroup ? undefined : 'menuitem'"
           class="block w-full px-4 py-3 text-left hover:bg-gray-50 focus-visible:bg-gray-50"
-          @click="onLogout"
+          @click="onAccount"
         >
-          Uitloggen
+          Account
           <span v-if="auth.user" class="block text-xs text-gray-500">
             Ingelogd als {{ auth.user.name }}
           </span>
+        </button>
+        <hr class="border-gray-100" />
+        <button
+          type="button"
+          :role="hasFocusgroup ? undefined : 'menuitem'"
+          class="block w-full px-4 py-3 text-left hover:bg-gray-50 focus-visible:bg-gray-50"
+          @click="onLogout"
+        >
+          Uitloggen
         </button>
       </div>
     </div>

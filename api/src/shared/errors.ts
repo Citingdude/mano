@@ -7,7 +7,7 @@
  */
 import { z } from '@hono/zod-openapi'
 
-export type ErrorStatus = 400 | 401
+export type ErrorStatus = 400 | 401 | 403
 
 export class AppError extends Error {
   readonly status: ErrorStatus
@@ -25,6 +25,14 @@ export class AppError extends Error {
   /** Login with a wrong username or password */
   static invalidCredentials() {
     return new AppError(401, 'Wrong username or password')
+  }
+
+  /**
+   * The current password, when changing it, is wrong. A 403 rather than a 401: the app
+   * treats every 401 as "the session is gone" and would log you out.
+   */
+  static wrongPassword() {
+    return new AppError(403, 'Wrong current password')
   }
 
   /** Input that can't be used, with a message saying why */

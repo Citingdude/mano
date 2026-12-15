@@ -1,16 +1,24 @@
-/** The login endpoints: log in, log out, and who am I. */
+/** The login endpoints: log in, log out, who am I, and changing your password. */
 import { createRoute, z } from '@hono/zod-openapi'
 import type { Context } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 
 import { createRouter } from '../shared/router.ts'
 import { AppError, errorResponse } from '../shared/errors.ts'
-import { User, verifyLogin } from '../users/users.ts'
+import {
+  MIN_PASSWORD_CHARS,
+  User,
+  hashPassword,
+  isLongEnough,
+  setPasswordHash,
+  verifyLogin,
+} from '../users/users.ts'
 import { requireUser } from './middleware.ts'
 import {
   SESSION_COOKIE,
   SESSION_DAYS,
   createSession,
+  endOtherSessions,
   endSession,
   extendSession,
 } from './session.ts'
@@ -18,6 +26,16 @@ import {
 const LoginRequest = z
   .object({ username: z.string(), password: z.string() })
   .openapi('LoginRequest', { description: 'Username and password' })
+
+const ChangePasswordRequest = z
+  .object({
+    currentPassword: z.string(),
+    newPassword: z.string().openapi({
+      description: `At least ${MIN_PASSWORD_CHARS} characters`,
+      minLength: MIN_PASSWORD_CHARS,
+    }),
+  })
+  .openapi('ChangePasswordRequest', { description: 'The current password and the new one' })
 
 /**
  * Sets the session cookie.
@@ -109,5 +127,45 @@ export const authRoutes = createRouter()
       // Send the cookie again so the browser's expiry moves along with the database's
       setSessionCookie(c, c.var.token)
       return c.json(c.var.user, 200)
+    },
+  )
+  .openapi(
+    createRoute({
+      method: 'put',
+      path: '/auth/password',
+      operationId: 'changePassword',
+      tags: ['auth'],
+      summary: 'Change your password',
+      description:
+        'Needs the current password. Logs out every other device; this one stays logged in.',
+      middleware: [requireUser],
+      security: [{ session: [] }],
+      request: {
+        body: {
+          required: true,
+          content: { 'application/json': { schema: ChangePasswordRequest } },
+        },
+      },
+      responses: {
+        204: { description: 'Password changed' },
+        400: errorResponse('The new password is too short'),
+        401: errorResponse('Not logged in'),
+        403: errorResponse('Wrong current password'),
+      },
+    }),
+    async (c) => {
+      const { currentPassword, newPassword } = c.req.valid('json')
+      const { id } = c.var.user
+
+      if (!(await verifyLogin(id, currentPassword))) throw AppError.wrongPassword()
+      if (!isLongEnough(newPassword)) {
+        throw AppError.badRequest(`use at least ${MIN_PASSWORD_CHARS} characters`)
+      }
+
+      setPasswordHash(id, await hashPassword(newPassword))
+      // Devices that knew the old password are logged out; whoever changed it stays in
+      endOtherSessions(id, c.var.token)
+      console.info(`${id} changed their password`)
+      return c.body(null, 204)
     },
   )

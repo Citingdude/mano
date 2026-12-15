@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue'
 import { useCalendarStore } from '@/stores/calendar'
-import { personById } from '@/lib/people'
+import { personById, TOGETHER } from '@/lib/people'
 import { shiftName } from '@/lib/shifts'
 import PersonAvatar from './PersonAvatar.vue'
+import AppIcon from './AppIcon.vue'
 
 const props = defineProps<{ date: string }>()
 const emit = defineEmits<{
@@ -34,14 +35,16 @@ const events = computed(() =>
   <section
     :aria-labelledby="headingId"
     data-day-agenda
-    class="day-agenda bg-white px-3 pt-3 pb-4 sm:px-0 lg:pt-6"
+    class="day-agenda bg-white px-4 pt-4 pb-4 sm:px-2 lg:pt-6"
   >
-    <div class="mb-2 flex items-center justify-between gap-2">
-      <h2 :id="headingId" class="mr-auto font-semibold first-letter:uppercase">{{ label }}</h2>
+    <div class="mb-3 flex items-center justify-between gap-2">
+      <h2 :id="headingId" class="mr-auto text-xl font-bold tracking-tight first-letter:uppercase">
+        {{ label }}
+      </h2>
       <button
         type="button"
-        class="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full px-3 text-sm font-semibold"
-        :class="shift ? '' : 'bg-gray-100 text-gray-700'"
+        class="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full px-3 text-sm font-semibold"
+        :class="shift ? '' : 'bg-canvas'"
         :style="shift ? { backgroundColor: shift.bg, color: shift.fg } : undefined"
         :aria-label="shift ? `Shift: ${shiftName(shift)}, wijzigen` : 'Shift kiezen'"
         @click="emit('shift')"
@@ -50,50 +53,57 @@ const events = computed(() =>
           {{ shift.label }}
           <span v-if="shift.hours" class="font-normal">{{ shift.hours }}</span>
         </template>
-        <template v-else>+ Shift</template>
+        <template v-else><AppIcon name="plus" class="-ml-0.5 size-4" /> Shift</template>
       </button>
+      <!-- A small grey disc, with a full-size touch target around it -->
       <button
         type="button"
-        class="-mr-2 grid size-11 shrink-0 place-items-center rounded-full text-xl text-gray-500 hover:bg-gray-100 active:bg-gray-100"
+        class="-mr-1.5 grid size-11 shrink-0 place-items-center rounded-full"
         aria-label="Dag sluiten"
         @click="emit('close')"
       >
-        <span aria-hidden="true">✕</span>
+        <span class="grid size-8 place-items-center rounded-full bg-canvas text-secondary">
+          <AppIcon name="xmark" class="size-4" />
+        </span>
       </button>
     </div>
 
-    <ul v-if="events.length" class="mb-2 divide-y divide-gray-100" role="list">
+    <ul v-if="events.length" class="mb-3" role="list">
       <li v-for="e in events" :key="e.id">
         <button
           type="button"
-          class="flex min-h-12 w-full items-center gap-3 rounded-lg px-1 text-left hover:bg-gray-50 active:bg-gray-50"
+          class="flex min-h-14 w-full items-stretch gap-3 rounded-xl py-1.5 pr-2 pl-1 text-left active:bg-black/5 hover:bg-black/[0.03]"
           @click="emit('plan', e.id)"
         >
-          <PersonAvatar v-if="e.person" :person="e.person" class="size-7 text-xs" />
+          <!-- Whose plan: a coloured bar, like an iOS calendar's -->
           <span
-            v-else
-            class="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-gray-200 text-xs"
+            class="w-1 shrink-0 rounded-full"
+            :style="{ backgroundColor: (e.person ?? TOGETHER).color }"
             aria-hidden="true"
-            >♥</span
-          >
-          <span class="min-w-0 flex-1">
-            <span class="block truncate">{{ e.title }}</span>
-            <span class="block text-xs text-gray-500">
-              {{ e.person?.name ?? 'Samen' }}
+          />
+          <span class="flex min-w-0 flex-1 flex-col justify-center">
+            <span class="truncate font-semibold">{{ e.title }}</span>
+            <span class="flex items-center gap-1.5 text-sm text-secondary">
+              <PersonAvatar :person="e.person ?? TOGETHER" class="size-4 text-[9px]" />
+              {{ (e.person ?? TOGETHER).name }}
             </span>
           </span>
-          <time v-if="e.time" class="text-sm text-gray-600 tabular-nums">{{ e.time }}</time>
+          <time v-if="e.time" class="self-center text-sm text-secondary tabular-nums">{{
+            e.time
+          }}</time>
+          <span v-else class="self-center text-sm text-secondary">hele dag</span>
         </button>
       </li>
     </ul>
-    <p v-else class="mb-2 py-2 text-sm text-gray-500">Nog niets gepland</p>
+    <p v-else class="mb-3 py-2 text-secondary">Nog niets gepland</p>
 
     <button
       type="button"
-      class="min-h-12 w-full rounded-xl border-2 border-dashed border-gray-300 font-semibold text-gray-700 hover:bg-gray-50 active:bg-gray-50"
+      class="flex min-h-12 w-full items-center justify-center gap-1.5 rounded-full bg-canvas font-semibold active:bg-gray-200"
       @click="emit('plan')"
     >
-      + Plan toevoegen
+      <AppIcon name="plus" class="size-5" />
+      Plan toevoegen
     </button>
   </section>
 </template>

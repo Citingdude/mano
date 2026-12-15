@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { RouterLink } from 'vue-router'
+import AppIcon from '@/components/AppIcon.vue'
 import { MIN_PASSWORD_CHARS, useAuthStore, type ChangePasswordResult } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -17,6 +18,11 @@ const currentInput = ref<HTMLInputElement>()
 const newInput = ref<HTMLInputElement>()
 const repeatInput = ref<HTMLInputElement>()
 
+type Field = 'current' | 'new' | 'repeat'
+/** The field the last error is about: marked invalid and pointed at the message */
+const invalid = ref<Field | null>(null)
+const inputs = { current: currentInput, new: newInput, repeat: repeatInput }
+
 const TOO_SHORT = `Kies een wachtwoord van minstens ${MIN_PASSWORD_CHARS} tekens.`
 
 const MESSAGES: Record<Exclude<ChangePasswordResult, 'ok'>, string> = {
@@ -26,23 +32,30 @@ const MESSAGES: Record<Exclude<ChangePasswordResult, 'ok'>, string> = {
   error: 'Er ging iets mis. Probeer het opnieuw.',
 }
 
-function fail(message: string, input?: HTMLInputElement) {
+function fail(message: string, field?: Field) {
   error.value = message
-  input?.select()
+  invalid.value = field ?? null
+  if (field) inputs[field].value?.select()
+}
+
+/** Typing in the field an error was about clears its invalid state */
+function edited(field: Field) {
+  if (invalid.value === field) invalid.value = null
 }
 
 async function onSubmit() {
   if (pending.value) return
   error.value = ''
   success.value = ''
+  invalid.value = null
 
   // Characters, not UTF-16 units, like the server counts them
-  if ([...newPassword.value].length < MIN_PASSWORD_CHARS) return fail(TOO_SHORT, newInput.value)
+  if ([...newPassword.value].length < MIN_PASSWORD_CHARS) return fail(TOO_SHORT, 'new')
   if (newPassword.value !== repeatPassword.value) {
-    return fail('De nieuwe wachtwoorden zijn niet hetzelfde.', repeatInput.value)
+    return fail('De nieuwe wachtwoorden zijn niet hetzelfde.', 'repeat')
   }
   if (newPassword.value === currentPassword.value) {
-    return fail('Je nieuwe wachtwoord is hetzelfde als je huidige.', newInput.value)
+    return fail('Je nieuwe wachtwoord is hetzelfde als je huidige.', 'new')
   }
 
   pending.value = true
@@ -57,132 +70,217 @@ async function onSubmit() {
     success.value = 'Wachtwoord gewijzigd. Je andere apparaten zijn uitgelogd.'
     return
   }
-  fail(
-    MESSAGES[result],
-    result === 'wrong' ? currentInput.value : result === 'tooShort' ? newInput.value : undefined,
-  )
+  fail(MESSAGES[result], result === 'wrong' ? 'current' : result === 'tooShort' ? 'new' : undefined)
 }
 
 const inputClass =
-  'w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-base outline-none focus:border-gray-900 focus:ring-2 focus:ring-gray-900/10'
+  'block w-full bg-transparent py-1 text-base outline-none placeholder:text-gray-400'
+/** The error message's id, for the field it is about */
+const describedBy = (field: Field, hint?: string) =>
+  [hint, invalid.value === field && error.value ? 'password-error' : undefined]
+    .filter(Boolean)
+    .join(' ') || undefined
 </script>
 
 <template>
-  <div class="mx-auto flex min-h-dvh max-w-sm flex-col pb-8">
-    <header class="flex items-center gap-1 px-1 pt-[max(0.5rem,env(safe-area-inset-top))] pb-1">
-      <RouterLink
-        to="/"
-        class="grid size-11 place-items-center rounded-full text-3xl leading-none hover:bg-gray-100"
-        aria-label="Terug naar de kalender"
-      >
-        <span aria-hidden="true">‹</span>
-      </RouterLink>
-      <h1 class="text-lg font-bold">Account</h1>
-    </header>
+  <div class="min-h-dvh bg-canvas">
+    <div class="mx-auto flex max-w-md flex-col px-4 pb-10">
+      <header class="pt-[max(0.5rem,env(safe-area-inset-top))]">
+        <RouterLink
+          to="/"
+          class="glass inline-flex min-h-11 items-center gap-0.5 rounded-full pr-4 pl-2 font-semibold"
+          aria-label="Terug naar de kalender"
+        >
+          <AppIcon name="chevron-left" class="size-5" />
+          <span aria-hidden="true">Kalender</span>
+        </RouterLink>
+        <h1 class="mt-3 mb-5 px-1 text-[2.125rem] leading-tight font-bold tracking-tight">
+          Account
+        </h1>
+      </header>
 
-    <main class="flex flex-col gap-8 px-6 pt-4">
-      <section v-if="auth.user" aria-labelledby="profile-title">
-        <h2 id="profile-title" class="sr-only">Profiel</h2>
-        <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-          <dt class="text-sm text-gray-500">Naam</dt>
-          <dd class="font-semibold">{{ auth.user.name }}</dd>
-          <dt class="text-sm text-gray-500">Gebruikersnaam</dt>
-          <dd class="font-semibold">{{ auth.user.id }}</dd>
-        </dl>
-      </section>
+      <main class="flex flex-col gap-7">
+        <section v-if="auth.user" aria-labelledby="profile-title">
+          <h2 id="profile-title" class="mb-1.5 px-4 text-[13px] text-secondary uppercase">
+            Profiel
+          </h2>
+          <dl class="overflow-hidden rounded-xl bg-white">
+            <div class="flex min-h-11 items-center justify-between gap-4 px-4">
+              <dt>Naam</dt>
+              <dd class="truncate text-secondary">{{ auth.user.name }}</dd>
+            </div>
+            <div
+              class="ml-4 flex min-h-11 items-center justify-between gap-4 border-t border-separator pr-4"
+            >
+              <dt>Gebruikersnaam</dt>
+              <dd class="truncate text-secondary">{{ auth.user.id }}</dd>
+            </div>
+          </dl>
+        </section>
 
-      <section aria-labelledby="password-title">
-        <h2 id="password-title" class="mb-1 text-lg font-semibold">Wachtwoord wijzigen</h2>
-        <p class="mb-4 text-sm text-gray-600">
-          Je blijft hier ingelogd. Op je andere apparaten moet je opnieuw inloggen.
-        </p>
+        <section aria-labelledby="password-title">
+          <h2 id="password-title" class="mb-1.5 px-4 text-[13px] text-secondary uppercase">
+            Wachtwoord wijzigen
+          </h2>
 
-        <form class="flex flex-col gap-4" @submit.prevent="onSubmit">
-          <!-- Tells password managers which account the new password is for -->
-          <input
-            type="text"
-            name="username"
-            autocomplete="username"
-            :value="auth.user?.id"
-            readonly
-            hidden
-          />
-
-          <div class="flex flex-col gap-1.5">
-            <label for="current-password" class="text-sm font-semibold text-gray-700">
-              Huidig wachtwoord
-            </label>
+          <form class="flex flex-col" @submit.prevent="onSubmit">
+            <!-- Tells password managers which account the new password is for -->
             <input
-              id="current-password"
-              ref="currentInput"
-              v-model="currentPassword"
-              name="current-password"
-              :type="showPasswords ? 'text' : 'password'"
-              autocomplete="current-password"
-              enterkeyhint="next"
-              required
-              :class="inputClass"
+              type="text"
+              name="username"
+              autocomplete="username"
+              :value="auth.user?.id"
+              readonly
+              hidden
             />
-          </div>
 
-          <div class="flex flex-col gap-1.5">
-            <label for="new-password" class="text-sm font-semibold text-gray-700">
-              Nieuw wachtwoord
-            </label>
-            <input
-              id="new-password"
-              ref="newInput"
-              v-model="newPassword"
-              name="new-password"
-              :type="showPasswords ? 'text' : 'password'"
-              autocomplete="new-password"
-              enterkeyhint="next"
-              required
-              aria-describedby="new-password-hint"
-              :class="inputClass"
-            />
-            <p id="new-password-hint" class="text-xs text-gray-500">
-              Minstens {{ MIN_PASSWORD_CHARS }} tekens.
+            <div class="overflow-hidden rounded-xl bg-white">
+              <!-- Each row is the label: tapping anywhere in it focuses the field -->
+              <label for="current-password" class="row block cursor-text px-4 pt-2 pb-1">
+                <span class="block text-[13px] text-secondary">Huidig wachtwoord</span>
+                <input
+                  id="current-password"
+                  ref="currentInput"
+                  v-model="currentPassword"
+                  name="current-password"
+                  :type="showPasswords ? 'text' : 'password'"
+                  autocomplete="current-password"
+                  enterkeyhint="next"
+                  placeholder="Vereist"
+                  required
+                  :aria-invalid="invalid === 'current' || undefined"
+                  :aria-describedby="describedBy('current')"
+                  :class="inputClass"
+                  @input="edited('current')"
+                />
+              </label>
+
+              <label
+                for="new-password"
+                class="row ml-4 block cursor-text border-t border-separator pt-2 pr-4 pb-1"
+              >
+                <span class="block text-[13px] text-secondary">Nieuw wachtwoord</span>
+                <input
+                  id="new-password"
+                  ref="newInput"
+                  v-model="newPassword"
+                  name="new-password"
+                  :type="showPasswords ? 'text' : 'password'"
+                  autocomplete="new-password"
+                  enterkeyhint="next"
+                  :placeholder="`Minstens ${MIN_PASSWORD_CHARS} tekens`"
+                  :minlength="MIN_PASSWORD_CHARS"
+                  required
+                  :aria-invalid="invalid === 'new' || undefined"
+                  :aria-describedby="describedBy('new', 'new-password-hint')"
+                  :class="inputClass"
+                  @input="edited('new')"
+                />
+              </label>
+
+              <label
+                for="repeat-password"
+                class="row ml-4 block cursor-text border-t border-separator pt-2 pr-4 pb-1"
+              >
+                <span class="block text-[13px] text-secondary">Herhaal nieuw wachtwoord</span>
+                <input
+                  id="repeat-password"
+                  ref="repeatInput"
+                  v-model="repeatPassword"
+                  name="repeat-password"
+                  :type="showPasswords ? 'text' : 'password'"
+                  autocomplete="new-password"
+                  enterkeyhint="done"
+                  placeholder="Nog een keer"
+                  required
+                  :aria-invalid="invalid === 'repeat' || undefined"
+                  :aria-describedby="describedBy('repeat')"
+                  :class="inputClass"
+                  @input="edited('repeat')"
+                />
+              </label>
+
+              <label
+                class="ml-4 flex min-h-11 cursor-pointer items-center justify-between gap-3 border-t border-separator pr-4"
+              >
+                Wachtwoorden tonen
+                <input v-model="showPasswords" type="checkbox" class="switch" />
+              </label>
+            </div>
+            <!-- The rule stays visible below the fields, not only as a placeholder -->
+            <p id="new-password-hint" class="mt-1.5 px-4 text-[13px] text-secondary">
+              Je nieuwe wachtwoord heeft minstens {{ MIN_PASSWORD_CHARS }} tekens.
             </p>
-          </div>
+            <p class="mt-1 px-4 text-[13px] text-secondary">
+              Je blijft hier ingelogd; op je andere apparaten moet je opnieuw inloggen.
+            </p>
 
-          <div class="flex flex-col gap-1.5">
-            <label for="repeat-password" class="text-sm font-semibold text-gray-700">
-              Herhaal nieuw wachtwoord
-            </label>
-            <input
-              id="repeat-password"
-              ref="repeatInput"
-              v-model="repeatPassword"
-              name="repeat-password"
-              :type="showPasswords ? 'text' : 'password'"
-              autocomplete="new-password"
-              enterkeyhint="done"
-              required
-              :class="inputClass"
-            />
-          </div>
+            <!-- Always in the page, so screen readers announce the messages when they appear -->
+            <div class="min-h-6 px-4 pt-3 text-sm font-medium">
+              <p id="password-error" role="alert" class="text-danger">{{ error }}</p>
+              <p role="status" class="text-green-700">{{ success }}</p>
+            </div>
 
-          <label class="flex items-center gap-2 text-sm text-gray-700">
-            <input v-model="showPasswords" type="checkbox" class="size-4 accent-gray-900" />
-            Wachtwoorden tonen
-          </label>
-
-          <!-- Always in the page, so screen readers announce the messages when they appear -->
-          <div class="min-h-6 text-sm font-medium">
-            <p role="alert" class="text-red-700">{{ error }}</p>
-            <p role="status" class="text-green-700">{{ success }}</p>
-          </div>
-
-          <button
-            type="submit"
-            :disabled="pending"
-            class="rounded-lg bg-gray-900 px-4 py-3 font-semibold text-white disabled:opacity-60"
-          >
-            {{ pending ? 'Bezig met opslaan…' : 'Wachtwoord wijzigen' }}
-          </button>
-        </form>
-      </section>
-    </main>
+            <button
+              type="submit"
+              :disabled="pending"
+              class="mt-2 min-h-12 rounded-full bg-black px-4 font-semibold text-white disabled:opacity-60"
+            >
+              {{ pending ? 'Bezig met opslaan…' : 'Wachtwoord wijzigen' }}
+            </button>
+          </form>
+        </section>
+      </main>
+    </div>
   </div>
 </template>
+
+<style scoped>
+/* A field with a problem: its label turns red. After the user leaves it with an invalid
+   value (:user-invalid, not while still typing), or when an error names it. */
+.row:has(input:user-invalid) > span,
+.row:has(input[aria-invalid='true']) > span {
+  color: var(--color-danger);
+}
+
+/* An iOS switch, on a native checkbox */
+.switch {
+  appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 3.1rem;
+  height: 1.9rem;
+  border-radius: 999px;
+  background-color: rgb(120 120 128 / 0.16);
+  cursor: pointer;
+  transition: background-color 0.2s ease-out;
+}
+.switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: calc(1.9rem - 4px);
+  aspect-ratio: 1;
+  border-radius: 999px;
+  background-color: white;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.15);
+  transition: translate 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.switch:checked {
+  background-color: #34c759;
+}
+.switch:checked::after {
+  translate: 1.2rem 0;
+}
+.switch:focus-visible {
+  outline: 2px solid black;
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .switch,
+  .switch::after {
+    transition: none;
+  }
+}
+</style>

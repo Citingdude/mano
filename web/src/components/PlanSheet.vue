@@ -39,8 +39,6 @@ function remove() {
   emit('removed', e)
   sheet.value?.close()
 }
-
-const field = 'min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-base'
 </script>
 
 <template>
@@ -50,40 +48,46 @@ const field = 'min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 t
     @close="emit('close')"
   >
     <template #subtitle>
-      <p class="text-sm text-gray-500 first-letter:uppercase">{{ dayLabel }}</p>
+      <p class="text-sm text-secondary first-letter:uppercase">{{ dayLabel }}</p>
     </template>
 
-    <form class="grid gap-3 pt-1" @submit.prevent="save">
-      <div class="flex gap-2">
+    <form class="grid gap-4" @submit.prevent="save">
+      <!-- Grouped like iOS settings: one white card, rows split by a hairline -->
+      <div class="overflow-hidden rounded-xl bg-white">
         <input
           v-model="title"
           required
           aria-label="Plan"
           enterkeyhint="done"
           autocomplete="off"
-          :class="field"
-          class="min-w-0 flex-1"
+          class="min-h-12 w-full bg-transparent px-4 text-base outline-none placeholder:text-gray-400"
           placeholder="Bv. Quiz, Film, Etentje…"
         />
-        <TimeInput v-model="time" aria-label="Tijd (optioneel)" />
+        <label class="ml-4 flex min-h-12 items-center border-t border-separator pr-2">
+          <span class="flex-1">Tijd</span>
+          <TimeInput v-model="time" placeholder="Hele dag" />
+        </label>
       </div>
-      <PersonPicker v-model="personId" />
 
-      <div class="mt-2 flex items-center gap-2">
+      <div>
+        <p class="mb-1.5 px-4 text-[13px] text-secondary uppercase">Voor wie</p>
+        <PersonPicker v-model="personId" />
+      </div>
+
+      <div class="mt-1 flex flex-col gap-2">
+        <button
+          type="submit"
+          class="min-h-12 rounded-full bg-black px-4 font-semibold text-white active:bg-gray-800"
+        >
+          {{ existing ? 'Bewaar' : 'Voeg toe' }}
+        </button>
         <button
           v-if="existing"
           type="button"
-          class="mr-auto min-h-11 rounded-lg px-3 font-semibold text-red-700 active:bg-red-50"
+          class="min-h-12 rounded-full bg-white px-4 font-semibold text-danger active:bg-red-50"
           @click="remove"
         >
-          Verwijder
-        </button>
-        <button
-          type="submit"
-          class="min-h-11 flex-1 rounded-lg bg-gray-900 px-4 font-semibold text-white"
-          :class="existing && 'flex-none'"
-        >
-          {{ existing ? 'Bewaar' : 'Voeg toe' }}
+          Verwijder plan
         </button>
       </div>
     </form>

@@ -5,6 +5,7 @@ import { exportBackup, readBackup } from '@/lib/backup'
 import { polyfillClosedBy } from '@/lib/dialog'
 import { useAuthStore } from '@/stores/auth'
 import { useCalendarStore, type Persisted } from '@/stores/calendar'
+import AppIcon from './AppIcon.vue'
 
 const store = useCalendarStore()
 const auth = useAuthStore()
@@ -135,7 +136,7 @@ function onDialogClose() {
       :id="triggerId"
       ref="trigger"
       type="button"
-      class="relative grid size-11 place-items-center rounded-full text-2xl leading-none text-gray-600 hover:bg-gray-100 aria-expanded:bg-gray-100"
+      class="relative grid size-10 place-items-center rounded-full active:bg-black/5 aria-expanded:bg-black/5"
       :aria-label="unsynced ? 'Menu, niet alles opgeslagen' : 'Menu'"
       aria-haspopup="menu"
       :aria-expanded="open"
@@ -145,10 +146,10 @@ function onDialogClose() {
       @pointerdown="pointerOpen = !open"
       @keydown="onTriggerKeydown"
     >
-      <span aria-hidden="true">⋯</span>
+      <AppIcon name="ellipsis" class="size-5" />
       <span
         v-if="unsynced"
-        class="absolute top-2 right-2 size-2 rounded-full bg-amber-500"
+        class="absolute top-1.5 right-1.5 size-2 rounded-full bg-amber-500"
         aria-hidden="true"
       />
     </button>
@@ -157,12 +158,12 @@ function onDialogClose() {
       :id="menuId"
       ref="menu"
       popover="auto"
-      class="menu w-52 overflow-hidden rounded-xl border border-gray-200 bg-white p-0 shadow-lg"
+      class="menu glass w-60 overflow-hidden rounded-2xl bg-white/95 p-0"
       @toggle="onToggle"
       @keydown="onMenuKeydown"
       @focusout="onMenuFocusout"
     >
-      <p class="border-b border-gray-100 px-4 py-2 text-xs text-gray-500">{{ syncStatus }}</p>
+      <p class="border-b border-separator px-4 py-2.5 text-xs text-secondary">{{ syncStatus }}</p>
       <div
         focusgroup="menu nomemory"
         :role="hasFocusgroup ? undefined : 'menu'"
@@ -171,39 +172,39 @@ function onDialogClose() {
         <button
           type="button"
           :role="hasFocusgroup ? undefined : 'menuitem'"
-          class="block w-full px-4 py-3 text-left hover:bg-gray-50 focus-visible:bg-gray-50"
+          class="block w-full px-4 py-2.5 text-left active:bg-black/5 hover:bg-black/5 focus-visible:bg-black/5"
           @click="onExport"
         >
           Exporteren
-          <span class="block text-xs text-gray-500">Bewaar of deel als bestand</span>
+          <span class="block text-xs text-secondary">Bewaar of deel als bestand</span>
         </button>
-        <hr class="border-gray-100" />
+        <hr class="ml-4 border-separator" />
         <button
           type="button"
           :role="hasFocusgroup ? undefined : 'menuitem'"
-          class="block w-full px-4 py-3 text-left hover:bg-gray-50 focus-visible:bg-gray-50"
+          class="block w-full px-4 py-2.5 text-left active:bg-black/5 hover:bg-black/5 focus-visible:bg-black/5"
           @click="onImportClick"
         >
           Importeren
-          <span class="block text-xs text-gray-500">Voeg een export samen</span>
+          <span class="block text-xs text-secondary">Voeg een export samen</span>
         </button>
-        <hr class="border-gray-100" />
+        <hr class="ml-4 border-separator" />
         <button
           type="button"
           :role="hasFocusgroup ? undefined : 'menuitem'"
-          class="block w-full px-4 py-3 text-left hover:bg-gray-50 focus-visible:bg-gray-50"
+          class="block w-full px-4 py-2.5 text-left active:bg-black/5 hover:bg-black/5 focus-visible:bg-black/5"
           @click="onAccount"
         >
           Account
-          <span v-if="auth.user" class="block text-xs text-gray-500">
+          <span v-if="auth.user" class="block text-xs text-secondary">
             Ingelogd als {{ auth.user.name }}
           </span>
         </button>
-        <hr class="border-gray-100" />
+        <hr class="ml-4 border-separator" />
         <button
           type="button"
           :role="hasFocusgroup ? undefined : 'menuitem'"
-          class="block w-full px-4 py-3 text-left hover:bg-gray-50 focus-visible:bg-gray-50"
+          class="block w-full px-4 py-2.5 text-left text-danger active:bg-black/5 hover:bg-black/5 focus-visible:bg-black/5"
           @click="onLogout"
         >
           Uitloggen
@@ -222,32 +223,42 @@ function onDialogClose() {
       ref="dialog"
       closedby="any"
       :aria-labelledby="dialogTitleId"
-      class="confirm m-auto w-[min(24rem,calc(100%-2rem))] rounded-2xl bg-white p-5 shadow-xl"
+      class="confirm m-auto w-[min(22rem,calc(100%-2.5rem))] rounded-3xl bg-white p-6 text-center shadow-2xl"
       @close="onDialogClose"
     >
       <template v-if="pending === 'invalid'">
         <h1 :id="dialogTitleId" class="mb-2 text-lg font-semibold">Ongeldig bestand</h1>
-        <p class="mb-4 text-gray-600">Dit bestand is geen geldige Mano-export.</p>
-        <form method="dialog" class="flex justify-end">
-          <button autofocus class="rounded-lg bg-gray-900 px-4 py-2 font-semibold text-white">
+        <p class="mb-5 text-secondary">Dit bestand is geen geldige Mano-export.</p>
+        <form method="dialog" class="flex">
+          <button
+            autofocus
+            class="min-h-12 flex-1 rounded-full bg-black px-4 font-semibold text-white"
+          >
             OK
           </button>
         </form>
       </template>
       <template v-else-if="pending">
         <h1 :id="dialogTitleId" class="mb-2 text-lg font-semibold">Samenvoegen?</h1>
-        <p class="mb-2 text-gray-600">
+        <p class="mb-2 text-secondary">
           {{ Object.keys(pending.shifts).length }} shifts en {{ pending.events.length }} plannen
           samenvoegen met je huidige kalender?
         </p>
-        <p class="mb-4 text-sm text-gray-500">
+        <p class="mb-5 text-sm text-secondary">
           Bij dezelfde dag wint de shift uit het bestand. Er wordt niets verwijderd.
         </p>
-        <form method="dialog" class="flex justify-end gap-2">
-          <button value="cancel" autofocus class="rounded-lg px-4 py-2 font-semibold text-gray-700">
+        <form method="dialog" class="flex gap-2">
+          <button
+            value="cancel"
+            autofocus
+            class="min-h-12 flex-1 rounded-full bg-canvas px-4 font-semibold"
+          >
             Annuleren
           </button>
-          <button value="merge" class="rounded-lg bg-gray-900 px-4 py-2 font-semibold text-white">
+          <button
+            value="merge"
+            class="min-h-12 flex-1 rounded-full bg-black px-4 font-semibold text-white"
+          >
             Samenvoegen
           </button>
         </form>
@@ -267,8 +278,8 @@ function onDialogClose() {
 @supports not (position-area: block-end) {
   .menu {
     position: fixed;
-    top: calc(max(0.75rem, env(safe-area-inset-top)) + 2.75rem);
-    right: 0.5rem;
+    top: calc(max(0.5rem, env(safe-area-inset-top)) + 3rem);
+    right: 0.75rem;
   }
 }
 
@@ -292,6 +303,6 @@ function onDialogClose() {
 }
 
 .confirm::backdrop {
-  background-color: rgb(0 0 0 / 0.3);
+  background-color: rgb(0 0 0 / 0.25);
 }
 </style>

@@ -2,10 +2,9 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { dateKey } from '@/lib/date'
 import { useCalendarStore } from '@/stores/calendar'
-import { personById } from '@/lib/people'
+import { personById, TOGETHER } from '@/lib/people'
 import { shiftName } from '@/lib/shifts'
 import { prefersReducedMotion, useHorizontalSwipe } from '@/lib/swipe'
-import PersonAvatar from './PersonAvatar.vue'
 
 const props = defineProps<{
   month: Date
@@ -25,7 +24,15 @@ const props = defineProps<{
 const emit = defineEmits<{ select: [date: string]; swipe: [dir: 1 | -1] }>()
 const store = useCalendarStore()
 
-const weekdays = ['MA', 'DI', 'WO', 'DO', 'VR', 'ZA', 'ZO']
+const weekdays = [
+  { short: 'M', long: 'maandag' },
+  { short: 'D', long: 'dinsdag' },
+  { short: 'W', long: 'woensdag' },
+  { short: 'D', long: 'donderdag' },
+  { short: 'V', long: 'vrijdag' },
+  { short: 'Z', long: 'zaterdag' },
+  { short: 'Z', long: 'zondag' },
+]
 
 /** One formatter for every label: toLocaleDateString builds a new one per call (slow on phones) */
 const dayFormat = new Intl.DateTimeFormat('nl-BE', {
@@ -62,7 +69,7 @@ const baseDays = computed(() => {
       day: d.getDate(),
       inMonth: d.getMonth() === month,
       isToday: key === today,
-      isSunday: d.getDay() === 0,
+      isWeekend: d.getDay() === 0 || d.getDay() === 6,
       shift,
       events,
       label,
@@ -85,6 +92,28 @@ const weeks = computed(() => {
 })
 
 const grid = ref<HTMLElement>()
+
+/**
+ * Fill mode: the tapped day pops as its new shift lands, and the code bounces in.
+ * Web Animations rather than a class, so tapping the same day again replays it.
+ */
+async function onCell(key: string, e: MouseEvent) {
+  const cell = e.currentTarget as HTMLElement
+  emit('select', key)
+  if (props.mode !== 'fill' || prefersReducedMotion()) return
+  await nextTick()
+  cell.animate([{ scale: 0.88 }, { scale: 1 }], {
+    duration: 380,
+    easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)',
+  })
+  cell.querySelector('.code')?.animate(
+    [
+      { opacity: 0, scale: 0.4 },
+      { opacity: 1, scale: 1 },
+    ],
+    { duration: 340, delay: 40, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)', fill: 'backwards' },
+  )
+}
 useHorizontalSwipe(grid, (dir) => emit('swipe', dir))
 
 /**
@@ -160,26 +189,26 @@ watch(
 <template>
   <div class="month-grid flex flex-col" :class="expand && 'min-h-0 flex-1'">
     <div
-      class="grid grid-cols-7 text-center text-xs font-semibold text-gray-500"
+      class="grid grid-cols-7 border-b border-gray-300 text-center text-[13px] text-secondary"
       aria-hidden="true"
     >
-      <div v-for="w in weekdays" :key="w" class="py-1">{{ w }}</div>
+      <div v-for="w in weekdays" :key="w.long" class="pb-1.5">
+        <span class="sm:hidden">{{ w.short }}</span>
+        <span class="capitalize max-sm:hidden">{{ w.long.slice(0, 2) }}</span>
+      </div>
     </div>
 
     <div
       ref="grid"
-      class="month flex flex-col gap-px overflow-hidden border-y border-gray-200 bg-gray-200 sm:rounded-xl sm:border-x"
-      :class="[
-        mode === 'fill' && 'outline-2 -outline-offset-2 outline-gray-900 sm:outline-offset-0',
-        expand && 'flex-1',
-      ]"
+      class="month flex flex-col gap-px border-b border-gray-300 bg-gray-300"
+      :class="expand && 'flex-1'"
     >
       <!-- A week per row: the unit that moves and resizes while the grid morphs -->
       <div
         v-for="week in weeks"
         :key="week[0]!.key"
-        class="week grid grid-cols-7 gap-px bg-gray-200"
-        :class="expand && 'min-h-16 flex-1 basis-0 grid-rows-[minmax(0,1fr)] sm:min-h-24'"
+        class="week grid grid-cols-7 gap-px bg-gray-300"
+        :class="expand && 'min-h-20 flex-1 basis-0 grid-rows-[minmax(0,1fr)] sm:min-h-24'"
         :style="{ viewTransitionName: morph ? `week-${week[0]!.key}` : undefined }"
       >
         <button
@@ -187,60 +216,57 @@ watch(
           :key="d.key"
           :data-date="d.key"
           type="button"
-          class="cell relative flex min-h-16 flex-col items-stretch overflow-hidden p-0.5 sm:min-h-24 sm:p-1"
+          class="cell relative flex min-h-20 flex-col items-stretch overflow-hidden px-0.5 pt-0.5 pb-0.5 sm:min-h-24 sm:px-1"
           :class="[
             d.inMonth ? '' : 'outside',
-            d.shift ? '' : d.inMonth ? 'bg-white' : 'bg-gray-100',
-            mode === 'view' && selected === d.key ? 'selected' : '',
+            d.shift ? 'has-shift' : 'bg-white',
+            mode === 'view' && selected === d.key && 'selected',
           ]"
-          :style="{
-            ...(d.shift && {
-              // Other months: the shift colour faded towards the grid's grey
+          :style="
+            d.shift && {
+              // Other months: the shift colour faded towards white
               backgroundColor: d.inMonth
                 ? d.shift.bg
-                : `color-mix(in srgb, ${d.shift.bg} 40%, var(--color-gray-200))`,
+                : `color-mix(in srgb, ${d.shift.bg} 45%, white)`,
               color: d.shift.fg,
-            }),
-          }"
+            }
+          "
           :aria-label="d.label"
           :aria-current="d.isToday ? 'date' : undefined"
           :aria-pressed="mode === 'view' ? selected === d.key : undefined"
-          @click="emit('select', d.key)"
+          @click="onCell(d.key, $event)"
         >
-          <span class="flex w-full items-center">
+          <span class="flex justify-center">
             <span
-              class="ml-auto inline-flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold"
-              :class="[
-                d.isToday ? 'bg-gray-900 text-white' : '',
-                d.isSunday && !d.isToday ? 'text-red-600' : '',
-              ]"
+              class="num grid size-8 place-items-center rounded-full text-[19px] leading-none tabular-nums sm:size-7 sm:text-base"
+              :class="[d.isToday ? 'today' : '', d.isWeekend && !d.isToday ? 'text-secondary' : '']"
               >{{ d.day }}</span
             >
           </span>
 
-          <!-- Titles for a glance at the month; the person shows as a coloured edge (phones) or avatar -->
+          <!-- Titles for a glance at the month, tinted with whose plan it is (grey: together) -->
           <span
             v-for="e in d.shown"
             :key="e.id"
-            class="event mt-px flex items-center gap-1 overflow-hidden text-[10px] leading-snug font-medium whitespace-nowrap text-gray-900 sm:text-xs sm:leading-tight sm:font-normal"
-            :style="{ '--person': e.person?.color ?? 'var(--color-gray-400)' }"
+            class="event pill mt-0.5"
+            :style="{
+              '--person': (e.person ?? TOGETHER).color,
+            }"
           >
-            <PersonAvatar
-              v-if="e.person"
-              :person="e.person"
-              class="size-3.5 text-[8px] max-sm:hidden"
-            />
-            <span v-if="e.time" class="text-[10px] tabular-nums opacity-60 max-sm:hidden">{{
+            <span v-if="e.time" class="mr-1 tabular-nums opacity-70 max-sm:hidden">{{
               e.time
             }}</span>
-            <span class="min-w-0 overflow-hidden sm:text-ellipsis">{{ e.title }}</span>
+            <span class="min-w-0 overflow-hidden">{{ e.title }}</span>
           </span>
-          <span v-if="d.more" class="more px-0.5 text-[10px] leading-tight font-semibold opacity-70"
+          <span
+            v-if="d.more"
+            class="more mt-0.5 text-center text-[11px] leading-tight text-secondary tabular-nums"
             >+{{ d.more }}</span
           >
+          <!-- The shift: the whole day in its colour, its code big at the bottom -->
           <span
             v-if="d.shift"
-            class="code mt-auto self-center text-lg leading-tight font-bold sm:pb-0.5 sm:text-2xl"
+            class="code mt-auto self-center text-xl leading-tight font-bold sm:text-2xl"
             :title="shiftName(d.shift)"
             >{{ d.shift.code }}</span
           >
@@ -257,33 +283,67 @@ watch(
   -webkit-touch-callout: none;
   user-select: none;
 }
+
+/* Days of other months: dim the content, not the cell (a view-transition snapshot
+   drops the cell's own opacity, so it would flash while the grid morphs) */
+.outside > * {
+  opacity: 0.3;
+}
 .cell {
   transition: background-color 0.15s ease-out;
 }
-/* Days of other months: dim the content, not the cell (a view-transition snapshot
-   drops the cell's own opacity, so it would flash white while the grid morphs) */
-.outside > * {
-  opacity: 0.4;
-}
+/* Press and hover darken the day itself, whatever its colour */
 .cell:active {
   scale: none;
   filter: brightness(0.95);
 }
-/* Mouse: a light hover, so the grid reads as clickable */
 @media (hover: hover) {
   .cell:hover:not(:active) {
     filter: brightness(0.97);
   }
 }
-/* Phones: a thin coloured stripe marks whose plan it is (grey: together) */
-@media (width < 40rem) {
-  .event {
-    border-left: 2px solid var(--person);
-    padding-left: 3px;
-  }
+
+/* Day number: black disc for today, a light disc for the open day */
+.num {
+  transition:
+    background-color 0.15s ease-out,
+    color 0.15s ease-out;
 }
-.selected {
-  box-shadow: inset 0 0 0 2px var(--color-gray-900);
-  z-index: 1;
+.today {
+  background-color: var(--color-accent);
+  color: white;
+  font-weight: 600;
+}
+.selected .num:not(.today) {
+  background-color: rgb(0 0 0 / 0.1);
+  font-weight: 700;
+}
+
+/* Rounded labels, cut off at the edge like iOS does */
+.pill {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  white-space: nowrap;
+  border-radius: 0.3125rem;
+  padding: 0.125rem 0.25rem;
+  font-size: 11px;
+  line-height: 1.2;
+  font-weight: 600;
+  mask-image: linear-gradient(to right, #000 calc(100% - 0.375rem), transparent);
+}
+/* Plans: plain text, with a thin stripe in the colour of whose plan it is (grey: together) */
+.event {
+  border-radius: 0;
+  border-left: 2px solid var(--person);
+  padding: 0 0 0 3px;
+  color: var(--color-gray-900);
+  font-weight: 500;
+  line-height: 1.35;
+}
+@media (width >= 40rem) {
+  .pill {
+    font-size: 12px;
+  }
 }
 </style>

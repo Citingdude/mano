@@ -11,6 +11,7 @@ defineProps<{
     | 'swatch'
     | 'trash'
     | 'exclamation'
+    | 'refresh'
 }>()
 </script>
 
@@ -44,6 +45,7 @@ defineProps<{
       <circle cx="12" cy="12" r="8.5" />
       <path d="M12 7.5v5.5M12 16.5v.01" />
     </g>
+    <path v-else-if="name === 'refresh'" d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4" />
     <g v-else-if="name === 'swatch'">
       <rect x="3.5" y="3.5" width="7" height="7" rx="2" />
       <rect x="13.5" y="3.5" width="7" height="7" rx="2" />

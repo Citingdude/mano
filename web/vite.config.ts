@@ -18,7 +18,11 @@ export default defineConfig(({ mode }) => {
       vueDevTools(),
       tailwindcss(),
       VitePWA({
-        registerType: 'autoUpdate',
+        // A new version waits until the app says so: UpdateBanner offers "Bijwerken", so a
+        // reload never comes in the middle of typing a plan
+        registerType: 'prompt',
+        // Registered by the app itself (useRegisterSW in UpdateBanner), not by an injected script
+        injectRegister: false,
         workbox: {
           // The service worker answers page loads with index.html (for offline use). Not for
           // the API: /api/docs must reach the server.

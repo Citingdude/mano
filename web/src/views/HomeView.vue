@@ -39,12 +39,14 @@ const sheet = ref<
  * The banner at the top, for a few seconds (UndoToast times it): a plan just deleted or a
  * shift just cleared, offered for undo, or changes the server refused.
  */
+type ClearedShift = { date: string; typeId: string }
 type Notice =
   | { kind: 'plan'; event: CalendarEvent }
-  | { kind: 'shift'; date: string; typeId: string }
+  /** Every shift cleared while this banner shows: undo puts them all back */
+  | { kind: 'shift'; cleared: ClearedShift[] }
   | { kind: 'refused'; count: number }
 const notice = ref<Notice | null>(null)
-/** Makes every notice a new banner, even for the same day twice */
+/** A new key makes a new banner; the same key updates the one showing (and restarts its timer) */
 let noticeRun = 0
 const noticeKey = ref(0)
 
@@ -57,14 +59,29 @@ function onRemoved(e: CalendarEvent) {
   show({ kind: 'plan', event: e })
 }
 
+/**
+ * Clearing several days in a row (fill mode) adds to the banner already showing, rather
+ * than replacing it with a new one each time
+ */
 function onShiftCleared(date: string, typeId: string) {
-  show({ kind: 'shift', date, typeId })
+  const n = notice.value
+  if (n?.kind === 'shift') {
+    n.cleared = [...n.cleared.filter((c) => c.date !== date), { date, typeId }]
+  } else {
+    show({ kind: 'shift', cleared: [{ date, typeId }] })
+  }
 }
 
 const dayFormat = new Intl.DateTimeFormat('nl-BE', {
   weekday: 'long',
   day: 'numeric',
   month: 'long',
+})
+/** For a list of days: "za 19 dec" */
+const shortDayFormat = new Intl.DateTimeFormat('nl-BE', {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
 })
 
 const noticeText = computed(() => {
@@ -74,8 +91,16 @@ const noticeText = computed(() => {
     case 'plan':
       return { title: 'Plan verwijderd', detail: n.event.title }
     case 'shift': {
-      const type = store.shiftTypes.find((t) => t.id === n.typeId)
-      const day = dayFormat.format(new Date(`${n.date}T00:00:00`))
+      if (n.cleared.length > 1) {
+        const days = n.cleared
+          .map((c) => c.date)
+          .sort()
+          .map((d) => shortDayFormat.format(new Date(`${d}T00:00:00`)))
+        return { title: `${n.cleared.length} shiften gewist`, detail: days.join(', ') }
+      }
+      const { date, typeId } = n.cleared[0]!
+      const type = store.shiftTypes.find((t) => t.id === typeId)
+      const day = dayFormat.format(new Date(`${date}T00:00:00`))
       return { title: 'Shift gewist', detail: type ? `${shiftName(type)}, ${day}` : day }
     }
     default:
@@ -92,8 +117,12 @@ const noticeText = computed(() => {
 function undo() {
   const n = notice.value
   if (n?.kind === 'plan') store.restoreEvent(n.event)
-  // Only when the day is still empty: the other person may have set a shift meanwhile
-  else if (n?.kind === 'shift' && !store.shifts[n.date]) store.setShift(n.date, n.typeId)
+  else if (n?.kind === 'shift') {
+    // Only days that are still empty: a shift may have been set there meanwhile
+    for (const { date, typeId } of n.cleared) {
+      if (!store.shifts[date]) store.setShift(date, typeId)
+    }
+  }
   notice.value = null
 }
 
@@ -102,7 +131,9 @@ watch(
   () => store.refusedCount,
   (count) => {
     if (!count) return
-    show({ kind: 'refused', count })
+    const n = notice.value
+    if (n?.kind === 'refused') n.count += count
+    else show({ kind: 'refused', count })
     store.refusedCount = 0
   },
   { immediate: true },
@@ -319,13 +350,16 @@ watch(filling, (on) => {
 
     <!-- Undo, or a warning: a banner at the top, clear of the thumb-zone controls -->
     <div
-      class="pointer-events-none fixed inset-x-0 top-[max(0.5rem,env(safe-area-inset-top))] z-30 flex justify-center px-3"
+      class="pointer-events-none fixed inset-x-0 top-[max(0.5rem,env(safe-area-inset-top))] z-30 grid justify-items-center px-3"
       aria-live="polite"
     >
+      <!-- One grid cell for all: a banner replacing another overlaps it while they swap,
+           instead of both squeezing in side by side -->
       <Transition name="toast">
         <UndoToast
           v-if="notice && noticeText"
           :key="noticeKey"
+          class="[grid-area:1/1]"
           :title="noticeText.title"
           :detail="noticeText.detail"
           :tone="notice.kind === 'refused' ? 'warning' : 'delete'"

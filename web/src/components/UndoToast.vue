@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { prefersReducedMotion } from '@/lib/swipe'
 import AppIcon from './AppIcon.vue'
 
@@ -7,7 +7,8 @@ import AppIcon from './AppIcon.vue'
  * A banner at the top of the screen, like an iOS notification: offering to undo a
  * deletion, or (without `undo`) just telling something. It leaves by itself after a while;
  * holding, hovering or focusing it pauses that, and swiping it up dismisses it. The parent
- * mounts it to show it and unmounts it on `dismiss` or `undo`.
+ * mounts it to show it and unmounts it on `dismiss` or `undo`. New text (more of the same
+ * kind of change) gives it the full time again.
  */
 const props = withDefaults(
   defineProps<{
@@ -47,6 +48,13 @@ function release(reason: string) {
   if (!holds.size) run()
 }
 onMounted(run)
+watch(
+  () => [props.title, props.detail],
+  () => {
+    left = props.duration
+    if (!holds.size) run()
+  },
+)
 onBeforeUnmount(() => clearTimeout(timer))
 
 // Swipe up to dismiss; downwards it resists, like a notification

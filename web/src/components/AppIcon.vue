@@ -10,6 +10,7 @@ defineProps<{
     | 'calendar'
     | 'swatch'
     | 'trash'
+    | 'exclamation'
 }>()
 </script>
 
@@ -38,6 +39,10 @@ defineProps<{
     </g>
     <g v-else-if="name === 'trash'">
       <path d="M4 7h16M10 3.5h4M6 7l1 12a2 2 0 0 0 2 1.8h6a2 2 0 0 0 2-1.8L18 7M10 11v6M14 11v6" />
+    </g>
+    <g v-else-if="name === 'exclamation'">
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5v5.5M12 16.5v.01" />
     </g>
     <g v-else-if="name === 'swatch'">
       <rect x="3.5" y="3.5" width="7" height="7" rx="2" />

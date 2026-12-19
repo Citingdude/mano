@@ -89,6 +89,11 @@ export const useCalendarStore = defineStore('calendar', () => {
   /** False after a request couldn't reach the server */
   const online = ref(true)
   const pendingCount = computed(() => outbox.value.length)
+  /**
+   * How many changes the server refused since the app last said so. The app shows a notice
+   * and sets this back to 0; the screen then shows what the server has instead.
+   */
+  const refusedCount = ref(0)
 
   function snapshot(): Persisted {
     return {
@@ -151,43 +156,51 @@ export const useCalendarStore = defineStore('calendar', () => {
 
   // ---- Talking to the server ----
 
-  let flushing: Promise<void> | null = null
+  /**
+   * Makes `work` run once at a time: a call while it runs gets that same run. The slot is
+   * cleared in `.finally`, which always runs later. (Clearing it inside an async body is not
+   * safe: a body that ends without awaiting, like a flush of an empty outbox, clears it
+   * before `??=` stores the finished promise, and every later call then does nothing.)
+   */
+  function single(work: () => Promise<void>): () => Promise<void> {
+    let running: Promise<void> | null = null
+    return () => (running ??= work().finally(() => (running = null)))
+  }
 
   /** Sends the outbox in order; stops at the first change that can't be sent now. */
-  function flush(): Promise<void> {
-    flushing ??= (async () => {
-      try {
-        while (outbox.value.length) {
-          const queued = outbox.value[0]!
-          const result = await send(queued.change)
+  const flush = single(async () => {
+    let refused = false
+    while (outbox.value.length) {
+      const queued = outbox.value[0]!
+      const result = await send(queued.change)
 
-          if (result === 'retry') {
-            online.value = false
-            return
-          }
-          if (result === 'unauthorized') {
-            // Let the auth store find out; App.vue then shows the login page
-            void useAuthStore().check()
-            return
-          }
-          online.value = true
-          if (result === 'rejected') {
-            // Invalid: drop it. The next refresh shows what the server has instead.
-            console.warn('The server refused a change', queued.change)
-          } else if (queued.change.kind === 'import' && queued.change.legacy) {
-            const legacy = localStorage.getItem(LEGACY_KEY)
-            if (legacy) localStorage.setItem(LEGACY_BACKUP_KEY, legacy)
-            localStorage.removeItem(LEGACY_KEY)
-          }
-          // Only this one: a newer change to the same item may have been queued meanwhile
-          outbox.value = outbox.value.filter((q) => q !== queued)
-        }
-      } finally {
-        flushing = null
+      if (result === 'retry') {
+        online.value = false
+        return
       }
-    })()
-    return flushing
-  }
+      if (result === 'unauthorized') {
+        // Let the auth store find out; App.vue then shows the login page
+        void useAuthStore().check()
+        return
+      }
+      online.value = true
+      if (result === 'rejected') {
+        // Invalid: sending it again won't help, so drop it and say so
+        console.warn('The server refused a change', queued.change)
+        refused = true
+        refusedCount.value++
+      } else if (queued.change.kind === 'import' && queued.change.legacy) {
+        const legacy = localStorage.getItem(LEGACY_KEY)
+        if (legacy) localStorage.setItem(LEGACY_BACKUP_KEY, legacy)
+        localStorage.removeItem(LEGACY_KEY)
+      }
+      // Only this one: a newer change to the same item may have been queued meanwhile
+      outbox.value = outbox.value.filter((q) => q !== queued)
+    }
+    // The refused change is still on screen: load what the server has now, rather than at
+    // the next refresh. (A refresh waits for this flush to end before it loads.)
+    if (refused) void refresh()
+  })
 
   let legacyQueued = false
 
@@ -200,35 +213,28 @@ export const useCalendarStore = defineStore('calendar', () => {
     if (legacy && !alreadyQueued) commit({ kind: 'import', data: legacy, legacy: true })
   }
 
-  let refreshing: Promise<void> | null = null
-
   /** Sends what's waiting, then loads the calendar from the server. */
-  function refresh(): Promise<void> {
-    refreshing ??= (async () => {
-      try {
-        uploadLegacyData()
-        await flush()
-        // Still changes waiting: offline (or logged out); the server can't be reached now
-        if (outbox.value.length) return
+  const refresh = single(async () => {
+    try {
+      uploadLegacyData()
+      await flush()
+      // Still changes waiting: offline (or logged out); the server can't be reached now
+      if (outbox.value.length) return
 
-        const { data, response } = await api.GET('/api/calendar')
-        if (data) {
-          shifts.value = data.shifts
-          events.value = data.events
-          // Changes made while loading are newer than what the server sent
-          for (const q of outbox.value) apply(q.change)
-          online.value = true
-        } else if (response.status === 401) {
-          void useAuthStore().check()
-        }
-      } catch {
-        online.value = false
-      } finally {
-        refreshing = null
+      const { data, response } = await api.GET('/api/calendar')
+      if (data) {
+        shifts.value = data.shifts
+        events.value = data.events
+        // Changes made while loading are newer than what the server sent
+        for (const q of outbox.value) apply(q.change)
+        online.value = true
+      } else if (response.status === 401) {
+        void useAuthStore().check()
       }
-    })()
-    return refreshing
-  }
+    } catch {
+      online.value = false
+    }
+  })
 
   /** Forgets the calendar and unsent changes on this device (logging out via the menu) */
   function reset() {
@@ -297,6 +303,7 @@ export const useCalendarStore = defineStore('calendar', () => {
     events,
     online,
     pendingCount,
+    refusedCount,
     shiftTypeFor,
     setShift,
     eventsOn,

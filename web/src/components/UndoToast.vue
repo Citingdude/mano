@@ -4,14 +4,23 @@ import { prefersReducedMotion } from '@/lib/swipe'
 import AppIcon from './AppIcon.vue'
 
 /**
- * A banner at the top of the screen offering to undo a deletion, like an iOS
- * notification. It leaves by itself after a while; holding, hovering or focusing it
- * pauses that, and swiping it up dismisses it. The parent mounts it to show it and
- * unmounts it on `dismiss` or `undo`.
+ * A banner at the top of the screen, like an iOS notification: offering to undo a
+ * deletion, or (without `undo`) just telling something. It leaves by itself after a while;
+ * holding, hovering or focusing it pauses that, and swiping it up dismisses it. The parent
+ * mounts it to show it and unmounts it on `dismiss` or `undo`.
  */
-const props = withDefaults(defineProps<{ title: string; detail: string; duration?: number }>(), {
-  duration: 6000,
-})
+const props = withDefaults(
+  defineProps<{
+    title: string
+    detail: string
+    duration?: number
+    /** 'warning': something went wrong, rather than something was deleted */
+    tone?: 'delete' | 'warning'
+    /** Whether to offer the "Ongedaan maken" button */
+    undo?: boolean
+  }>(),
+  { duration: 6000, tone: 'delete', undo: true },
+)
 const emit = defineEmits<{ undo: []; dismiss: [] }>()
 const el = ref<HTMLElement>()
 
@@ -100,16 +109,18 @@ function onUp(e: PointerEvent) {
     @focusout="release('focus')"
   >
     <span
-      class="grid size-9 shrink-0 place-items-center rounded-full bg-danger/10 text-danger"
+      class="grid size-9 shrink-0 place-items-center rounded-full"
+      :class="tone === 'warning' ? 'bg-amber-500/15 text-amber-700' : 'bg-danger/10 text-danger'"
       aria-hidden="true"
     >
-      <AppIcon name="trash" class="size-[1.125rem]" />
+      <AppIcon :name="tone === 'warning' ? 'exclamation' : 'trash'" class="size-[1.125rem]" />
     </span>
-    <span class="min-w-0 flex-1 leading-tight">
+    <span class="min-w-0 flex-1 leading-tight" :class="!undo && 'py-1 pr-2'">
       <span class="block text-[15px] font-semibold">{{ title }}</span>
-      <span class="block truncate text-sm text-secondary">{{ detail }}</span>
+      <span class="block text-sm text-secondary" :class="undo && 'truncate'">{{ detail }}</span>
     </span>
     <button
+      v-if="undo"
       type="button"
       class="min-h-10 shrink-0 rounded-full bg-black px-4 text-sm font-semibold text-white active:bg-gray-800"
       @click="emit('undo')"

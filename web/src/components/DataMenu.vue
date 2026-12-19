@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, ref, useId } from 'vue'
 import { useRouter } from 'vue-router'
 import { exportBackup, readBackup } from '@/lib/backup'
 import { polyfillClosedBy } from '@/lib/dialog'
+import { animationsSettled } from '@/lib/motion'
 import { useAuthStore } from '@/stores/auth'
 import { useCalendarStore, type Persisted } from '@/stores/calendar'
 import AppIcon from './AppIcon.vue'
@@ -89,15 +90,26 @@ async function onExport() {
   await exportBackup(store.snapshot())
 }
 
-function onAccount() {
-  menu.value?.hidePopover()
+/**
+ * Closes the menu and waits until its exit transition is done, before leaving the page.
+ * Leaving at once removes the menu (and the button it's anchored to) while it's still
+ * transitioning out of the top layer, which froze Safari on iOS.
+ */
+async function closeMenu() {
+  const m = menu.value
+  if (!m) return
+  m.hidePopover()
+  await animationsSettled(m)
+}
+
+async function onAccount() {
+  await closeMenu()
   void router.push({ name: 'account' })
 }
 
 // App.vue moves to the login page once the user is gone
 async function onLogout() {
-  menu.value?.hidePopover()
-  await auth.logout()
+  await Promise.all([closeMenu(), auth.logout()])
   store.reset()
 }
 

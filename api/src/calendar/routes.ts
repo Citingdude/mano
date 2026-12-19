@@ -11,7 +11,7 @@ import { transaction } from '../shared/db.ts'
 import { DateSchema, TimeSchema } from '../shared/dates.ts'
 import { AppError, errorResponse } from '../shared/errors.ts'
 import { createRouter } from '../shared/router.ts'
-import { userIds } from '../users/users.ts'
+import { personIds } from '../people/people.ts'
 import { CalendarEvent, checkShiftTypeId, validated } from './model.ts'
 import * as store from './store.ts'
 
@@ -181,7 +181,7 @@ export const calendarRoutes = createRouter()
     }),
     (c) => {
       const { id } = c.req.valid('param')
-      const event = validated({ id, ...c.req.valid('json') }, userIds())
+      const event = validated({ id, ...c.req.valid('json') }, personIds())
 
       store.saveEvent(event, c.var.user.id)
       return c.json(event, 200)
@@ -232,7 +232,7 @@ export const calendarRoutes = createRouter()
       // Check everything before storing anything
       const shifts = Object.entries(file.shifts)
       for (const [, typeId] of shifts) checkShiftTypeId(typeId)
-      const people = userIds()
+      const people = personIds()
       const events = file.events.map((event) => validated(event, people))
 
       const userId = c.var.user.id

@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { dateKey } from '@/lib/date'
 import { today as currentDay } from '@/lib/today'
 import { useCalendarStore } from '@/stores/calendar'
-import { personById, TOGETHER } from '@/lib/people'
+import { TOGETHER } from '@/lib/people'
 import { shiftName } from '@/lib/shifts'
 import { prefersReducedMotion, useHorizontalSwipe } from '@/lib/swipe'
 
@@ -54,7 +54,7 @@ const baseDays = computed(() => {
     const d = new Date(year, month, 1 - offset + i)
     const key = dateKey(d)
     const shift = store.shiftTypeFor(key)
-    const events = store.eventsOn(key).map((e) => ({ ...e, person: personById(e.personId) }))
+    const events = store.eventsOn(key).map((e) => ({ ...e, person: store.personById(e.personId) }))
     const label = [
       dayFormat.format(d),
       shift && shiftName(shift),

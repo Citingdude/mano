@@ -9,6 +9,7 @@ import pkg from '../package.json' with { type: 'json' }
 import { authRoutes } from './auth/routes.ts'
 import { SESSION_COOKIE } from './auth/session.ts'
 import { calendarRoutes } from './calendar/routes.ts'
+import { peopleRoutes } from './people/routes.ts'
 import { AppError } from './shared/errors.ts'
 import { createRouter } from './shared/router.ts'
 
@@ -40,6 +41,7 @@ const api = createRouter()
   .route('/', healthRoutes)
   .route('/', authRoutes)
   .route('/', calendarRoutes)
+  .route('/', peopleRoutes)
 
 export const app = createRouter().route('/api', api)
 

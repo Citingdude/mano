@@ -8,7 +8,7 @@ import { createHash, randomBytes } from 'node:crypto'
 
 import { now } from '../shared/clock.ts'
 import { db } from '../shared/db.ts'
-import type { User } from '../users/users.ts'
+import { type User, type UserRow, toUser } from '../users/users.ts'
 
 /** Name of the cookie that holds the session token */
 export const SESSION_COOKIE = 'mano_session'
@@ -73,10 +73,10 @@ export function endOtherSessions(userId: string, keepToken: string) {
 export function findSessionUser(token: string): User | null {
   const row = db()
     .prepare(
-      `SELECT users.id, users.name
+      `SELECT users.id, users.name, users.person_id
        FROM sessions JOIN users ON users.id = sessions.user_id
        WHERE sessions.token_hash = ? AND sessions.expires_at > ?`,
     )
-    .get(hashToken(token), now()) as User | undefined
-  return row ?? null
+    .get(hashToken(token), now()) as UserRow | undefined
+  return row ? toUser(row) : null
 }

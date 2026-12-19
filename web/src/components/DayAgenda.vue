@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue'
 import { useCalendarStore } from '@/stores/calendar'
-import { personById, TOGETHER } from '@/lib/people'
+import { TOGETHER } from '@/lib/people'
 import { shiftName } from '@/lib/shifts'
 import PersonAvatar from './PersonAvatar.vue'
 import AppIcon from './AppIcon.vue'
@@ -27,7 +27,7 @@ const label = computed(() =>
 )
 const shift = computed(() => store.shiftTypeFor(props.date))
 const events = computed(() =>
-  store.eventsOn(props.date).map((e) => ({ ...e, person: personById(e.personId) })),
+  store.eventsOn(props.date).map((e) => ({ ...e, person: store.personById(e.personId) })),
 )
 </script>
 

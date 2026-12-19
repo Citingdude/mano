@@ -9,7 +9,8 @@ process.env.MANO_DATABASE_URL = ':memory:'
 process.env.NODE_ENV = 'development'
 
 const { app } = await import('./app.ts')
-const { addUser, hashPassword } = await import('./users/users.ts')
+const { addUser, hashPassword, setUserPerson } = await import('./users/users.ts')
+const { addPerson } = await import('./people/people.ts')
 
 let cookie = ''
 
@@ -26,7 +27,13 @@ function request(method: string, path: string, body?: unknown) {
 }
 
 before(async () => {
+  // Two logins, three people: glenn is linked to his person, the child has no login, and
+  // the partner's login isn't anyone in the calendar
+  addPerson('glenn', 'Glenn', '#3b82f6')
+  addPerson('lieselotte', 'Lieselotte', '#ec4899')
+  addPerson('kid', 'Kid', '#10b981')
   addUser('glenn', 'Glenn', await hashPassword('correct horse'))
+  setUserPerson('glenn', 'glenn')
   addUser('partner', 'Partner', await hashPassword('battery staple'))
 })
 
@@ -55,7 +62,7 @@ describe('auth', () => {
       password: 'correct horse',
     })
     assert.equal(res.status, 200)
-    assert.deepEqual(await res.json(), { id: 'glenn', name: 'Glenn' })
+    assert.deepEqual(await res.json(), { id: 'glenn', name: 'Glenn', personId: 'glenn' })
 
     const setCookie = res.headers.get('set-cookie') ?? ''
     assert.match(setCookie, /^mano_session=[0-9a-f]{64};/)
@@ -67,8 +74,33 @@ describe('auth', () => {
   test('me returns the user and renews the cookie', async () => {
     const res = await request('GET', '/api/auth/me')
     assert.equal(res.status, 200)
-    assert.deepEqual(await res.json(), { id: 'glenn', name: 'Glenn' })
+    assert.deepEqual(await res.json(), { id: 'glenn', name: 'Glenn', personId: 'glenn' })
     assert.match(res.headers.get('set-cookie') ?? '', /Max-Age=7776000/)
+  })
+
+  test('a user without a person has no personId', async () => {
+    const res = await request('POST', '/api/auth/login', {
+      username: 'partner',
+      password: 'battery staple',
+    })
+    assert.deepEqual(await res.json(), { id: 'partner', name: 'Partner' })
+  })
+})
+
+describe('people', () => {
+  test('lists everyone plans can be for, in order', async () => {
+    const res = await request('GET', '/api/people')
+    assert.equal(res.status, 200)
+    assert.deepEqual(await res.json(), [
+      { id: 'glenn', name: 'Glenn', color: '#3b82f6' },
+      { id: 'lieselotte', name: 'Lieselotte', color: '#ec4899' },
+      { id: 'kid', name: 'Kid', color: '#10b981' },
+    ])
+  })
+
+  test('need a login', async () => {
+    const res = await app.request('/api/people')
+    assert.equal(res.status, 401)
   })
 })
 
@@ -100,9 +132,26 @@ describe('calendar', () => {
       date: '2026-12-24',
       title: 'Etentje',
       time: '18:30',
-      personId: 'partner',
+      personId: 'lieselotte',
     })
     assert.equal(res.status, 200)
+
+    // A person without a login
+    res = await request('PUT', '/api/events/ev7', {
+      date: '2026-12-25',
+      title: 'Zwemles',
+      personId: 'kid',
+    })
+    assert.equal(res.status, 200)
+
+    // A login that isn't a person
+    res = await request('PUT', '/api/events/ev8', {
+      date: '2026-12-25',
+      title: 'x',
+      personId: 'partner',
+    })
+    assert.equal(res.status, 400)
+    assert.deepEqual(await res.json(), { message: 'there is no person partner' })
 
     res = await request('PUT', '/api/events/ev3', {
       date: '2026-12-24',
@@ -110,7 +159,7 @@ describe('calendar', () => {
       personId: 'nobody',
     })
     assert.equal(res.status, 400)
-    assert.deepEqual(await res.json(), { message: 'there is no user nobody' })
+    assert.deepEqual(await res.json(), { message: 'there is no person nobody' })
 
     res = await request('PUT', '/api/events/ev4', { date: '2026-12-24', title: '   ' })
     assert.equal(res.status, 400)
@@ -149,10 +198,10 @@ describe('calendar', () => {
     // Untimed first on the same day; nothing from the failed import
     assert.deepEqual(
       all.events.map((event: { id: string }) => event.id),
-      ['ev5', 'ev1', 'ev2'],
+      ['ev5', 'ev1', 'ev2', 'ev7'],
     )
 
-    res = await request('GET', '/api/calendar?from=2026-12-02&to=2026-12-31')
+    res = await request('GET', '/api/calendar?from=2026-12-02&to=2026-12-24')
     const range = await res.json()
     assert.deepEqual(range.shifts, { '2026-12-02': 'nacht' })
     assert.deepEqual(

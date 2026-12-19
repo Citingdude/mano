@@ -186,6 +186,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The people in the calendar
+         * @description Everyone a plan can be for, in the order the app shows them.
+         */
+        get: operations["list_people"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -199,10 +219,12 @@ export interface components {
         };
         /** @description A logged-in user, as the API returns it */
         User: {
-            /** @description Login name, also the person id used in the calendar (e.g. "glenn") */
+            /** @description Login name, e.g. "glenn" */
             id: string;
             /** @description Display name */
             name: string;
+            /** @description Who this user is in the calendar; none for a login of its own */
+            personId?: string;
         };
         /** @description The JSON body of every error response */
         ErrorBody: {
@@ -280,6 +302,18 @@ export interface components {
                 [key: string]: string;
             };
             events: components["schemas"]["CalendarEvent"][];
+        };
+        /** @description Someone a plan can be for */
+        Person: {
+            /** @description Stored on their plans, e.g. "glenn" */
+            id: string;
+            /** @description Display name */
+            name: string;
+            /**
+             * @description For their plans and avatar, `#rrggbb`
+             * @example #3b82f6
+             */
+            color: string;
         };
     };
     responses: never;
@@ -652,6 +686,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_people: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The people */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Person"][];
                 };
             };
             /** @description Not logged in */

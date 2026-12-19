@@ -1,7 +1,8 @@
 /**
  * The people who use the app: their accounts and passwords.
  *
- * Every user is also a "person" in the calendar (an event can belong to them). This is the
+ * A user is a login, not a person in the calendar: they may be linked to one
+ * (`person_id`), but needn't be, and a person (a child) needn't have a login. This is the
  * only file that writes SQL for the `users` table.
  */
 import { z } from '@hono/zod-openapi'
@@ -16,14 +17,28 @@ export const MIN_PASSWORD_CHARS = 8
 /** A logged-in user, as the API returns it */
 export const User = z
   .object({
-    id: z.string().openapi({
-      description: 'Login name, also the person id used in the calendar (e.g. "glenn")',
-    }),
+    id: z.string().openapi({ description: 'Login name, e.g. "glenn"' }),
     name: z.string().openapi({ description: 'Display name' }),
+    personId: z
+      .string()
+      .optional()
+      .openapi({ description: 'Who this user is in the calendar; none for a login of its own' }),
   })
   .openapi('User', { description: 'A logged-in user, as the API returns it' })
 
 export type User = z.infer<typeof User>
+
+/** A `users` row as SQL gives it */
+export type UserRow = { id: string; name: string; person_id: string | null }
+
+/** A row as the API returns it: no person means the field is left out */
+export function toUser(row: UserRow): User {
+  return {
+    id: row.id,
+    name: row.name,
+    ...(row.person_id !== null && { personId: row.person_id }),
+  }
+}
 
 /** Whether `id` can be a login name: lowercase letters, digits and - */
 export function isValidId(id: string): boolean {
@@ -58,10 +73,13 @@ export function setPasswordHash(id: string, passwordHash: string): boolean {
   return result.changes > 0
 }
 
-/** The ids of all users: the people a calendar event can belong to */
-export function userIds(): Set<string> {
-  const rows = db().prepare('SELECT id FROM users').all() as { id: string }[]
-  return new Set(rows.map((row) => row.id))
+/**
+ * Links a user to their person in the calendar (null: to none). Returns false when there
+ * is no such user; throws when there is no such person.
+ */
+export function setUserPerson(id: string, personId: string | null): boolean {
+  const result = db().prepare('UPDATE users SET person_id = ? WHERE id = ?').run(personId, id)
+  return result.changes > 0
 }
 
 /**
@@ -72,11 +90,11 @@ export function userIds(): Set<string> {
  * expensive. `verify` runs it on a worker thread, so other requests aren't held up.
  */
 export async function verifyLogin(id: string, password: string): Promise<User | null> {
-  const row = db().prepare('SELECT name, password_hash FROM users WHERE id = ?').get(id) as
-    | { name: string; password_hash: string }
-    | undefined
+  const row = db()
+    .prepare('SELECT id, name, person_id, password_hash FROM users WHERE id = ?')
+    .get(id) as (UserRow & { password_hash: string }) | undefined
   if (!row) return null
 
   const valid = await verify(row.password_hash, password).catch(() => false)
-  return valid ? { id, name: row.name } : null
+  return valid ? toUser(row) : null
 }

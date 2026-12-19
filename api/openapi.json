@@ -37,11 +37,15 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "Login name, also the person id used in the calendar (e.g. \"glenn\")"
+            "description": "Login name, e.g. \"glenn\""
           },
           "name": {
             "type": "string",
             "description": "Display name"
+          },
+          "personId": {
+            "type": "string",
+            "description": "Who this user is in the calendar; none for a login of its own"
           }
         },
         "required": [
@@ -257,6 +261,30 @@
           "events"
         ],
         "description": "An export file from the app (the Exporteren menu item)"
+      },
+      "Person": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stored on their plans, e.g. \"glenn\""
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name"
+          },
+          "color": {
+            "type": "string",
+            "description": "For their plans and avatar, `#rrggbb`",
+            "example": "#3b82f6"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "color"
+        ],
+        "description": "Someone a plan can be for"
       }
     },
     "parameters": {}
@@ -747,6 +775,46 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/people": {
+      "get": {
+        "operationId": "list_people",
+        "tags": [
+          "people"
+        ],
+        "summary": "The people in the calendar",
+        "description": "Everyone a plan can be for, in the order the app shows them.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The people",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Person"
+                  }
                 }
               }
             }

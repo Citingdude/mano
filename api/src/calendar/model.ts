@@ -45,7 +45,7 @@ export function checkShiftTypeId(id: string) {
  * Checks an event and tidies it up (trims the title), the way the app does. Gives back the
  * cleaned-up event; throws an `AppError` when it can't be stored.
  *
- * `people` are the user ids an event may belong to (from `userIds`).
+ * `people` are the person ids an event may belong to (from `personIds`).
  */
 export function validated(event: CalendarEvent, people: Set<string>): CalendarEvent {
   checkEventId(event.id)
@@ -60,7 +60,7 @@ export function validated(event: CalendarEvent, people: Set<string>): CalendarEv
   }
 
   if (event.personId !== undefined && !people.has(event.personId)) {
-    throw AppError.badRequest(`there is no user ${event.personId}`)
+    throw AppError.badRequest(`there is no person ${event.personId}`)
   }
   return { ...event, title }
 }

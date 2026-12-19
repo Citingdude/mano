@@ -38,8 +38,19 @@ yet; once there are, the variables are ignored.
 Add more users and change passwords from `api/` (each asks for the password):
 
 ```sh
-node src/main.ts add-user glenn --name Glenn
+node src/main.ts add-user glenn --name Glenn --person glenn
 node src/main.ts set-password glenn   # also logs out all their devices
+```
+
+### People
+
+Users are who can log in; **people** are who a plan can be for (shown with their colour in
+the app). They're separate: a child is a person without a login, and a login needn't be a
+person. `--person` above links a login to who they are in the calendar.
+
+```sh
+node src/main.ts add-person noor --name Noor                  # picks a colour
+node src/main.ts add-person glenn --name Glenn --color '#3b82f6' --user glenn
 ```
 
 The database is `api/mano.db` (or `MANO_DATABASE_URL`); the server listens on

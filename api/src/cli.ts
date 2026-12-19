@@ -1,12 +1,13 @@
 /**
- * The admin commands: adding users and changing passwords from the terminal.
+ * The admin commands: adding users and people, and changing passwords, from the terminal.
  *
  * These sit outside the domains because they combine them: changing a password (`users`)
- * also logs out every device (`auth`).
+ * also logs out every device (`auth`), and a user can be linked to a person (`people`).
  */
 import { createInterface } from 'node:readline'
 
 import { endAllSessions } from './auth/session.ts'
+import { addPerson, isValidColor, isValidPersonId, listPeople, personIds } from './people/people.ts'
 import {
   MIN_PASSWORD_CHARS,
   addUser,
@@ -14,14 +15,19 @@ import {
   isLongEnough,
   isValidId,
   setPasswordHash,
+  setUserPerson,
 } from './users/users.ts'
 
 /** A mistake the person at the terminal can fix; printed without a stack trace */
 export class CliError extends Error {}
 
-export async function addUserCommand(id: string, name: string) {
+/** Adds a login; `personId` links it to who they are in the calendar */
+export async function addUserCommand(id: string, name: string, personId?: string) {
   if (!isValidId(id)) {
     throw new CliError('the login name may only contain a-z, 0-9 and -')
+  }
+  if (personId !== undefined && !personIds().has(personId)) {
+    throw new CliError(`there is no person ${personId}; add them first with add-person`)
   }
   const hash = await hashPassword(await askNewPassword())
 
@@ -30,7 +36,37 @@ export async function addUserCommand(id: string, name: string) {
   } catch (error) {
     throw new CliError(`could not add ${id}, does the user already exist?`, { cause: error })
   }
-  console.log(`Added ${name} (${id})`)
+  if (personId !== undefined) setUserPerson(id, personId)
+  console.log(`Added ${name} (${id})${personId ? `, who is ${personId} in the calendar` : ''}`)
+}
+
+/** Colours for new people when none is given: none of them is the purple of shared plans */
+const PERSON_COLORS = ['#f59e0b', '#10b981', '#06b6d4', '#f97316', '#84cc16', '#a855f7']
+
+/**
+ * Adds a person to the calendar, someone plans can be for (e.g. a child). `userId` links
+ * an existing login to them.
+ */
+export function addPersonCommand(id: string, name: string, color?: string, userId?: string) {
+  if (!isValidPersonId(id)) {
+    throw new CliError('the person id may only contain a-z, 0-9 and - (at most 32)')
+  }
+  if (color !== undefined && !isValidColor(color)) {
+    throw new CliError(`the colour must look like #3b82f6, not ${color}`)
+  }
+  // Without a colour: the first one nobody has yet
+  const used = new Set(listPeople().map((p) => p.color))
+  const chosen = color ?? PERSON_COLORS.find((c) => !used.has(c)) ?? PERSON_COLORS[0]!
+
+  try {
+    addPerson(id, name, chosen)
+  } catch (error) {
+    throw new CliError(`could not add ${id}, does the person already exist?`, { cause: error })
+  }
+  if (userId !== undefined && !setUserPerson(userId, id)) {
+    throw new CliError(`added ${name} (${id}), but there is no user ${userId} to link`)
+  }
+  console.log(`Added ${name} (${id}) in ${chosen}${userId ? `, linked to user ${userId}` : ''}`)
 }
 
 export async function setPasswordCommand(id: string) {

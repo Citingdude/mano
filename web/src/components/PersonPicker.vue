@@ -1,15 +1,17 @@
 <script setup lang="ts">
-import { useId } from 'vue'
-import { PEOPLE, TOGETHER } from '@/lib/people'
+import { computed, useId } from 'vue'
+import { TOGETHER } from '@/lib/people'
+import { useCalendarStore } from '@/stores/calendar'
 import PersonAvatar from './PersonAvatar.vue'
 
 /** Person id, or '' for a shared plan */
 const model = defineModel<string>({ required: true })
 const name = useId()
-const options = [
+const store = useCalendarStore()
+const options = computed(() => [
   { id: '', label: TOGETHER.name, person: TOGETHER },
-  ...PEOPLE.map((p) => ({ id: p.id, label: p.name, person: p })),
-]
+  ...store.people.map((p) => ({ id: p.id, label: p.name, person: p })),
+])
 </script>
 
 <template>

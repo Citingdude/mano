@@ -3,6 +3,7 @@
  *
  * `pnpm dev` starts the server. Other commands (run from api/):
  * - `node src/main.ts add-user glenn --name Glenn` adds a user (asks for the password)
+ * - `node src/main.ts add-person noor --name Noor` adds a person plans can be for
  * - `node src/main.ts set-password glenn` changes a password
  * - `node src/main.ts openapi` prints the OpenAPI spec (the frontend's
  *   `pnpm generate:types` uses that)
@@ -11,7 +12,7 @@ import { serve } from '@hono/node-server'
 import { parseArgs } from 'node:util'
 
 import { app, openapiSpec } from './app.ts'
-import { CliError, addUserCommand, setPasswordCommand } from './cli.ts'
+import { CliError, addPersonCommand, addUserCommand, setPasswordCommand } from './cli.ts'
 import { db } from './shared/db.ts'
 import { ConfigError, ensureInitialUser } from './users/initial-user.ts'
 
@@ -22,9 +23,14 @@ Usage: node src/main.ts [command]
 Commands:
   serve                       Start the HTTP server (the default)
   openapi                     Print the OpenAPI spec as JSON to stdout
-  add-user <id> --name <name> Add a user; asks for their password.
-                              <id> is the login name, lowercase (e.g. glenn), also the
-                              person id in the calendar. <name> is the display name.
+  add-user <id> --name <name> [--person <person>]
+                              Add a login; asks for their password. <id> is the login
+                              name, lowercase (e.g. glenn); <name> the display name.
+                              --person links it to who they are in the calendar.
+  add-person <id> --name <name> [--color <#rrggbb>] [--user <login>]
+                              Add someone plans can be for (e.g. a child, who needn't
+                              log in). <id> is lowercase (e.g. noor). Without --color one
+                              is picked. --user links an existing login to them.
   set-password <id>           Change a user's password; asks for the new one
 
 Environment:
@@ -48,7 +54,9 @@ async function startServer() {
 
   switch (await ensureInitialUser()) {
     case 'created':
-      console.info(`created the first user, ${process.env.MANO_ADMIN_USERNAME?.trim().toLowerCase()}`)
+      console.info(
+        `created the first user, ${process.env.MANO_ADMIN_USERNAME?.trim().toLowerCase()}`,
+      )
       break
     case 'not-configured':
       console.warn(
@@ -72,6 +80,9 @@ async function main() {
     allowPositionals: true,
     options: {
       name: { type: 'string' },
+      person: { type: 'string' },
+      color: { type: 'string' },
+      user: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
   })
@@ -89,8 +100,17 @@ async function main() {
       console.log(JSON.stringify(openapiSpec(), null, 2))
       return
     case 'add-user':
-      if (!id || !values.name) throw new CliError('usage: add-user <id> --name <name>')
-      return addUserCommand(id, values.name)
+      if (!id || !values.name) {
+        throw new CliError('usage: add-user <id> --name <name> [--person <person>]')
+      }
+      return addUserCommand(id, values.name, values.person)
+    case 'add-person':
+      if (!id || !values.name) {
+        throw new CliError(
+          'usage: add-person <id> --name <name> [--color <#rrggbb>] [--user <login>]',
+        )
+      }
+      return addPersonCommand(id, values.name, values.color, values.user)
     case 'set-password':
       if (!id) throw new CliError('usage: set-password <id>')
       return setPasswordCommand(id)

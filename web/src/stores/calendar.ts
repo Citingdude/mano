@@ -1,7 +1,8 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { newId } from '@/lib/date'
-import { api } from '@/api/client'
+import { api, type Schema } from '@/api/client'
+import { toPerson, type Person } from '@/lib/people'
 import { keyFor, send, type Change, type Persisted, type Queued } from '@/lib/sync'
 import type { CalendarEvent, EventFields, ShiftType } from '@/lib/types'
 import { useAuthStore } from './auth'
@@ -15,6 +16,8 @@ const LEGACY_BACKUP_KEY = 'mano:v1:uploaded'
 const CACHE_KEY = 'mano:calendar'
 /** Changes not yet stored on the server */
 const OUTBOX_KEY = 'mano:outbox'
+/** The people plans can be for, as last loaded, so the app opens offline */
+const PEOPLE_KEY = 'mano:people'
 
 /** The shift types, in the order they're offered. Ids are stored per day: never change one. */
 const DEFAULT_SHIFT_TYPES: ShiftType[] = [
@@ -84,6 +87,11 @@ export const useCalendarStore = defineStore('calendar', () => {
   /** Shift types from imported data that aren't built in (the server keeps none) */
   const extraTypes = ref<ShiftType[]>(cached?.shiftTypes ?? [])
   const shiftTypes = computed(() => withDefaults(extraTypes.value, shifts.value))
+  /** Who plans can be for, from the server */
+  const loadedPeople = ref<Schema<'Person'>[]>(
+    read(PEOPLE_KEY, (d) => (Array.isArray(d) ? (d as Schema<'Person'>[]) : null)) ?? [],
+  )
+  const people = computed<Person[]>(() => loadedPeople.value.map(toPerson))
 
   const outbox = ref<Queued[]>(read(OUTBOX_KEY, (d) => (Array.isArray(d) ? d : null)) ?? [])
   /** False after a request couldn't reach the server */
@@ -112,6 +120,7 @@ export const useCalendarStore = defineStore('calendar', () => {
   watch(outbox, () => localStorage.setItem(OUTBOX_KEY, JSON.stringify(outbox.value)), {
     deep: true,
   })
+  watch(loadedPeople, () => localStorage.setItem(PEOPLE_KEY, JSON.stringify(loadedPeople.value)))
 
   // ---- Applying changes locally ----
 
@@ -221,7 +230,12 @@ export const useCalendarStore = defineStore('calendar', () => {
       // Still changes waiting: offline (or logged out); the server can't be reached now
       if (outbox.value.length) return
 
-      const { data, response } = await api.GET('/api/calendar')
+      const [calendar, loaded] = await Promise.all([
+        api.GET('/api/calendar'),
+        api.GET('/api/people'),
+      ])
+      if (loaded.data) loadedPeople.value = loaded.data
+      const { data, response } = calendar
       if (data) {
         shifts.value = data.shifts
         events.value = data.events
@@ -241,11 +255,17 @@ export const useCalendarStore = defineStore('calendar', () => {
     shifts.value = {}
     events.value = []
     extraTypes.value = []
+    loadedPeople.value = []
     outbox.value = []
     legacyQueued = false
   }
 
   // ---- What the app uses ----
+
+  /** The person a plan is for; undefined for a shared plan (or someone not loaded yet) */
+  function personById(id: string | undefined): Person | undefined {
+    return id ? people.value.find((p) => p.id === id) : undefined
+  }
 
   function shiftTypeFor(date: string): ShiftType | undefined {
     const id = shifts.value[date]
@@ -299,6 +319,8 @@ export const useCalendarStore = defineStore('calendar', () => {
 
   return {
     shiftTypes,
+    people,
+    personById,
     shifts,
     events,
     online,

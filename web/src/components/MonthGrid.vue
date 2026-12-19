@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { dateKey } from '@/lib/date'
+import { today as currentDay } from '@/lib/today'
 import { useCalendarStore } from '@/stores/calendar'
 import { personById, TOGETHER } from '@/lib/people'
 import { shiftName } from '@/lib/shifts'
@@ -48,7 +49,7 @@ const baseDays = computed(() => {
   const offset = (new Date(year, month, 1).getDay() + 6) % 7
   const daysInMonth = new Date(year, month + 1, 0).getDate()
   const count = Math.ceil((offset + daysInMonth) / 7) * 7
-  const today = dateKey(new Date())
+  const today = currentDay.value
   return Array.from({ length: count }, (_, i) => {
     const d = new Date(year, month, 1 - offset + i)
     const key = dateKey(d)

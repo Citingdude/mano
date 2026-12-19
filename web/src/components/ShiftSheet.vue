@@ -7,7 +7,11 @@ import BottomSheet from './BottomSheet.vue'
 
 /** Picks the shift for one day; closes right after one is picked */
 const props = defineProps<{ date: string }>()
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{
+  close: []
+  /** "Geen shift" removed this shift type from the day (for undo) */
+  cleared: [typeId: string]
+}>()
 const store = useCalendarStore()
 const sheet = ref<InstanceType<typeof BottomSheet>>()
 
@@ -30,7 +34,9 @@ function pick(id: string | null) {
   if (closing) return
   closing = true
   picked.value = id
+  const previous = current.value
   store.setShift(props.date, id)
+  if (!id && previous) emit('cleared', previous)
   setTimeout(() => sheet.value?.close(), prefersReducedMotion() ? 0 : 260)
 }
 </script>

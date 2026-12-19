@@ -10,14 +10,16 @@ import DataMenu from '@/components/DataMenu.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import UndoToast from '@/components/UndoToast.vue'
 import { dateKey } from '@/lib/date'
+import { shiftName } from '@/lib/shifts'
+import { today } from '@/lib/today'
 import { viewTransition } from '@/lib/motion'
 import { useMediaQuery, WIDE } from '@/lib/media'
 import { useCalendarStore } from '@/stores/calendar'
 
 const store = useCalendarStore()
-const now = new Date()
-const today = dateKey(now)
-const month = ref(new Date(now.getFullYear(), now.getMonth(), 1))
+/** Today as a date; follows `today`, which changes at midnight */
+const now = computed(() => new Date(`${today.value}T00:00:00`))
+const month = ref(new Date(now.value.getFullYear(), now.value.getMonth(), 1))
 /** The day whose agenda shows below the grid; none by default, so the month fills the screen */
 const selected = ref<string | null>(null)
 /** Wide screens show the day's details beside the month, which then always fills the height */
@@ -33,34 +35,98 @@ const sheet = ref<
   { kind: 'plan'; date: string; eventId?: string } | { kind: 'shift'; date: string } | null
 >(null)
 
-/** The plan just deleted, offered for undo for a few seconds (UndoToast times it) */
-const removed = ref<CalendarEvent | null>(null)
+/**
+ * The banner at the top, for a few seconds (UndoToast times it): a plan just deleted or a
+ * shift just cleared, offered for undo, or changes the server refused.
+ */
+type Notice =
+  | { kind: 'plan'; event: CalendarEvent }
+  | { kind: 'shift'; date: string; typeId: string }
+  | { kind: 'refused'; count: number }
+const notice = ref<Notice | null>(null)
+/** Makes every notice a new banner, even for the same day twice */
+let noticeRun = 0
+const noticeKey = ref(0)
+
+function show(n: Notice) {
+  notice.value = n
+  noticeKey.value = ++noticeRun
+}
 
 function onRemoved(e: CalendarEvent) {
-  removed.value = e
+  show({ kind: 'plan', event: e })
 }
 
-function undoRemove() {
-  if (removed.value) store.restoreEvent(removed.value)
-  removed.value = null
+function onShiftCleared(date: string, typeId: string) {
+  show({ kind: 'shift', date, typeId })
 }
+
+const dayFormat = new Intl.DateTimeFormat('nl-BE', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+})
+
+const noticeText = computed(() => {
+  const n = notice.value
+  if (!n) return null
+  switch (n.kind) {
+    case 'plan':
+      return { title: 'Plan verwijderd', detail: n.event.title }
+    case 'shift': {
+      const type = store.shiftTypes.find((t) => t.id === n.typeId)
+      const day = dayFormat.format(new Date(`${n.date}T00:00:00`))
+      return { title: 'Shift gewist', detail: type ? `${shiftName(type)}, ${day}` : day }
+    }
+    default:
+      return {
+        title: 'Niet opgeslagen',
+        detail:
+          (n.count === 1
+            ? 'De server weigerde een wijziging.'
+            : `De server weigerde ${n.count} wijzigingen.`) + ' Je ziet nu wat er wel bewaard is.',
+      }
+  }
+})
+
+function undo() {
+  const n = notice.value
+  if (n?.kind === 'plan') store.restoreEvent(n.event)
+  // Only when the day is still empty: the other person may have set a shift meanwhile
+  else if (n?.kind === 'shift' && !store.shifts[n.date]) store.setShift(n.date, n.typeId)
+  notice.value = null
+}
+
+// The server refused changes (they were dropped, and the calendar reloaded): say so
+watch(
+  () => store.refusedCount,
+  (count) => {
+    if (!count) return
+    show({ kind: 'refused', count })
+    store.refusedCount = 0
+  },
+  { immediate: true },
+)
 
 const monthName = computed(() => month.value.toLocaleDateString('nl-BE', { month: 'long' }))
-const isThisYear = computed(() => month.value.getFullYear() === now.getFullYear())
+const isThisYear = computed(() => month.value.getFullYear() === now.value.getFullYear())
 /** The day the + button adds a plan to: the open one, else today */
 const addLabel = computed(() =>
-  new Date(`${selected.value ?? today}T00:00:00`).toLocaleDateString('nl-BE', {
+  new Date(`${selected.value ?? today.value}T00:00:00`).toLocaleDateString('nl-BE', {
     day: 'numeric',
     month: 'long',
   }),
 )
 const isThisMonth = computed(
   () =>
-    month.value.getFullYear() === now.getFullYear() && month.value.getMonth() === now.getMonth(),
+    month.value.getFullYear() === now.value.getFullYear() &&
+    month.value.getMonth() === now.value.getMonth(),
 )
 
 /** Already showing today: the Vandaag button has nothing to do */
-const atToday = computed(() => isThisMonth.value && (!selected.value || selected.value === today))
+const atToday = computed(
+  () => isThisMonth.value && (!selected.value || selected.value === today.value),
+)
 
 const monthOf = (key: string) => key.slice(0, 7)
 
@@ -77,7 +143,7 @@ function shift(months: number) {
 
 /** Back to this month; jumps the open agenda to today, if one is open */
 function goToday() {
-  showMonth(now, selected.value ? today : null)
+  showMonth(now.value, selected.value ? today.value : null)
 }
 
 function closeDay() {
@@ -93,10 +159,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
 function onSelect(date: string) {
   if (filling.value) {
+    const previous = store.shifts[date]
     if (!stamp.value) nudge.value++
     else if (stamp.value === 'clear') store.setShift(date, null)
     // Tapping the same shift again removes it
-    else store.setShift(date, store.shifts[date] === stamp.value ? null : stamp.value)
+    else store.setShift(date, previous === stamp.value ? null : stamp.value)
+    if (previous && !store.shifts[date]) onShiftCleared(date, previous)
     return
   }
   if (monthOf(date) !== monthOf(dateKey(month.value))) {
@@ -249,19 +317,22 @@ watch(filling, (on) => {
       </button>
     </ShiftPalette>
 
-    <!-- Undo for a deleted plan: a banner at the top, clear of the thumb-zone controls -->
+    <!-- Undo, or a warning: a banner at the top, clear of the thumb-zone controls -->
     <div
       class="pointer-events-none fixed inset-x-0 top-[max(0.5rem,env(safe-area-inset-top))] z-30 flex justify-center px-3"
       aria-live="polite"
     >
       <Transition name="toast">
         <UndoToast
-          v-if="removed"
-          :key="removed.id"
-          title="Plan verwijderd"
-          :detail="removed.title"
-          @undo="undoRemove"
-          @dismiss="removed = null"
+          v-if="notice && noticeText"
+          :key="noticeKey"
+          :title="noticeText.title"
+          :detail="noticeText.detail"
+          :tone="notice.kind === 'refused' ? 'warning' : 'delete'"
+          :undo="notice.kind !== 'refused'"
+          :duration="notice.kind === 'refused' ? 8000 : undefined"
+          @undo="undo"
+          @dismiss="notice = null"
         />
       </Transition>
     </div>
@@ -274,7 +345,12 @@ watch(filling, (on) => {
       @removed="onRemoved"
       @close="sheet = null"
     />
-    <ShiftSheet v-else-if="sheet?.kind === 'shift'" :date="sheet.date" @close="sheet = null" />
+    <ShiftSheet
+      v-else-if="sheet?.kind === 'shift'"
+      :date="sheet.date"
+      @cleared="(typeId) => onShiftCleared(sheet!.date, typeId)"
+      @close="sheet = null"
+    />
   </div>
 </template>
 

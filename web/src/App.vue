@@ -3,6 +3,7 @@ import { onUnmounted, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useCalendarStore } from '@/stores/calendar'
+import UpdateBanner from '@/components/UpdateBanner.vue'
 
 /** While the app is open, look for the other person's changes this often */
 const REFRESH_MS = 60_000
@@ -58,4 +59,5 @@ onUnmounted(() => {
 
 <template>
   <RouterView />
+  <UpdateBanner />
 </template>

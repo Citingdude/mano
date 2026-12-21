@@ -11,10 +11,23 @@ export interface ShiftType {
 }
 
 /**
- * A plan on a day: `date` is YYYY-MM-DD, `time` HH:MM (absent: no set time), `personId` a
- * user id (absent: a shared plan). Generated from the API: see `pnpm generate:types`.
+ * A plan: `date` is its first day (YYYY-MM-DD), `endDate` its last (absent: one day),
+ * `time` HH:MM (absent: no set time), `personId` a person's id (absent: a shared plan).
+ * With `repeat` it comes back; lib/recurrence.ts works out on which days. Generated from
+ * the API: see `pnpm generate:types`.
  */
 export type CalendarEvent = Schema<'CalendarEvent'>
 
-/** The parts of an event the user fills in */
-export type EventFields = Pick<CalendarEvent, 'title' | 'time' | 'personId'>
+/** The parts of an event the user fills in; '' counts as absent */
+export type EventFields = Omit<CalendarEvent, 'id' | 'skippedDates' | 'repeat'> & {
+  repeat?: CalendarEvent['repeat'] | ''
+}
+
+/** A plan as it is on one of its days */
+export interface EventOnDay extends CalendarEvent {
+  /** The first day of this time: `date`, or a later one when it repeats */
+  start: string
+  /** Which of its days this is, from 1, and how many there are */
+  dayNumber: number
+  dayCount: number
+}

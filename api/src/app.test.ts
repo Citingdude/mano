@@ -213,6 +213,70 @@ describe('calendar', () => {
     assert.equal(res.status, 400)
   })
 
+  test('keeps the days and repetition of a plan', async () => {
+    const put = (id: string, body: object) => request('PUT', `/api/events/${id}`, body)
+    const ids = async (query: string) =>
+      (await (await request('GET', `/api/calendar?${query}`)).json()).events.map(
+        (event: { id: string }) => event.id,
+      )
+
+    const trip = { date: '2027-03-01', endDate: '2027-03-05', title: 'Reis' }
+    assert.deepEqual(await (await put('trip', trip)).json(), { id: 'trip', ...trip })
+
+    const course = {
+      date: '2027-04-06',
+      endDate: '2027-04-07',
+      title: 'Les',
+      repeat: 'weekly',
+      repeatUntil: '2027-04-20',
+      skippedDates: ['2027-04-13'],
+    }
+    assert.equal((await put('course', course)).status, 200)
+    const birthday = { date: '2027-05-03', title: 'Jarig', repeat: 'yearly' }
+    assert.equal((await put('birthday', birthday)).status, 200)
+
+    const all = await (await request('GET', '/api/calendar?from=2027-01-01')).json()
+    assert.deepEqual(all.events, [
+      { id: 'trip', ...trip },
+      { id: 'course', ...course },
+      { id: 'birthday', ...birthday },
+    ])
+
+    // In range from the first day to the last, also when it started before the range
+    assert.deepEqual(await ids('from=2027-03-05&to=2027-03-31'), ['trip'])
+    assert.deepEqual(await ids('from=2027-03-06&to=2027-03-31'), [])
+    assert.deepEqual(await ids('from=2027-04-21&to=2027-04-30'), ['course'])
+    assert.deepEqual(await ids('from=2027-04-22&to=2027-04-30'), [])
+    assert.deepEqual(await ids('from=2040-01-01'), ['birthday'])
+
+    // What says nothing is left out, also when it was there before
+    const once = { date: '2027-04-06', title: 'Les' }
+    const res = await put('course', {
+      ...once,
+      endDate: once.date,
+      repeatUntil: '2027-05-01',
+      skippedDates: ['2027-04-13'],
+    })
+    assert.deepEqual(await res.json(), { id: 'course', ...once })
+    assert.deepEqual(await ids('from=2027-04-07&to=2027-04-30'), [])
+
+    for (const [body, message] of [
+      [{ ...trip, endDate: '2027-02-28' }, 'the end date is before the date'],
+      [{ ...trip, endDate: '2027-03-08', repeat: 'weekly' }, 'too long to repeat weekly'],
+      [
+        { ...birthday, repeatUntil: '2027-05-02' },
+        'the repetition ends before the date',
+      ],
+    ] as const) {
+      const refused = await put('bad', body)
+      assert.equal(refused.status, 400)
+      assert.deepEqual(await refused.json(), { message })
+    }
+    assert.equal((await put('bad', { ...trip, repeat: 'hourly' })).status, 400)
+
+    for (const id of ['trip', 'course', 'birthday']) await request('DELETE', `/api/events/${id}`)
+  })
+
   test('removes events', async () => {
     assert.equal((await request('DELETE', '/api/events/ev1')).status, 204)
     assert.equal((await request('DELETE', '/api/events/ev1')).status, 204)

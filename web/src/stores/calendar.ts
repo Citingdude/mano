@@ -4,7 +4,8 @@ import { newId } from '@/lib/date'
 import { api, type Schema } from '@/api/client'
 import { toPerson, type Person } from '@/lib/people'
 import { keyFor, send, type Change, type Persisted, type Queued } from '@/lib/sync'
-import type { CalendarEvent, EventFields, ShiftType } from '@/lib/types'
+import { addDays, daysBetween, moveOccurrence, occurrenceOn } from '@/lib/recurrence'
+import type { CalendarEvent, EventFields, EventOnDay, ShiftType } from '@/lib/types'
 import { useAuthStore } from './auth'
 
 export type { Persisted }
@@ -154,8 +155,12 @@ export const useCalendarStore = defineStore('calendar', () => {
     }
   }
 
+  /** Counts the changes made here, so a refresh can tell that one was made while it loaded */
+  let commits = 0
+
   /** Applies a change here and queues it for the server */
   function commit(change: Change) {
+    commits++
     const key = keyFor(change)
     // A newer change to the same item replaces the queued one, at the end of the queue
     outbox.value = [...outbox.value.filter((q) => q.key !== key), { key, change }]
@@ -226,21 +231,23 @@ export const useCalendarStore = defineStore('calendar', () => {
   const refresh = single(async () => {
     try {
       uploadLegacyData()
-      await flush()
-      // Still changes waiting: offline (or logged out); the server can't be reached now
-      if (outbox.value.length) return
+      let before: number
+      let calendar, loaded
+      do {
+        await flush()
+        // Still changes waiting: offline (or logged out); the server can't be reached now
+        if (outbox.value.length) return
 
-      const [calendar, loaded] = await Promise.all([
-        api.GET('/api/calendar'),
-        api.GET('/api/people'),
-      ])
+        before = commits
+        ;[calendar, loaded] = await Promise.all([api.GET('/api/calendar'), api.GET('/api/people')])
+        // A change made while loading may be sent (and out of the outbox) by now, yet
+        // missing from what was loaded: showing that would undo it on screen. Load again.
+      } while (commits !== before)
       if (loaded.data) loadedPeople.value = loaded.data
       const { data, response } = calendar
       if (data) {
         shifts.value = data.shifts
         events.value = data.events
-        // Changes made while loading are newer than what the server sent
-        for (const q of outbox.value) apply(q.change)
         online.value = true
       } else if (response.status === 401) {
         void useAuthStore().check()
@@ -276,31 +283,87 @@ export const useCalendarStore = defineStore('calendar', () => {
     commit({ kind: 'shift', date, typeId })
   }
 
-  /** Events on a date, chronologically: untimed first, then by time (HH:MM sorts as text). */
-  function eventsOn(date: string): CalendarEvent[] {
-    return events.value
-      .filter((e) => e.date === date)
-      .sort((a, b) => (a.time ?? '').localeCompare(b.time ?? ''))
+  /**
+   * Events on a date. Those lasting several days come first, the earliest on top, so they
+   * line up from day to day; then untimed ones, then by time (HH:MM sorts as text).
+   */
+  function eventsOn(date: string): EventOnDay[] {
+    const found: EventOnDay[] = []
+    for (const e of events.value) {
+      const start = occurrenceOn(e, date)
+      if (!start) continue
+      const dayCount = daysBetween(e.date, e.endDate ?? e.date) + 1
+      found.push({ ...e, start, dayNumber: daysBetween(start, date) + 1, dayCount })
+    }
+    const order = (e: EventOnDay) => (e.dayCount > 1 ? `0${e.start}${e.id}` : `1${e.time ?? ''}`)
+    return found.sort((a, b) => order(a).localeCompare(order(b)))
   }
 
   /** Trims the title and drops empty optional fields; null when the title is empty. */
-  function clean({ title, time, personId }: EventFields): EventFields | null {
-    const t = title.trim()
-    if (!t) return null
-    return { title: t, ...(time ? { time } : {}), ...(personId ? { personId } : {}) }
+  function clean(fields: EventFields): Omit<CalendarEvent, 'id'> | null {
+    const { date, endDate, time, personId, repeat, repeatUntil } = fields
+    const title = fields.title.trim()
+    if (!title) return null
+    return {
+      date,
+      title,
+      ...(endDate && endDate > date ? { endDate } : {}),
+      ...(time ? { time } : {}),
+      ...(personId ? { personId } : {}),
+      ...(repeat ? { repeat, ...(repeatUntil ? { repeatUntil } : {}) } : {}),
+    }
   }
 
-  function addEvent(date: string, fields: EventFields) {
+  const eventById = (id: string) => events.value.find((e) => e.id === id)
+
+  function addEvent(fields: EventFields) {
     const f = clean(fields)
-    if (f) commit({ kind: 'event', event: { id: newId(), date, ...f } })
+    if (f) commit({ kind: 'event', event: { id: newId(), ...f } })
   }
 
-  /** Replaces an event's title, time and person; an empty title is ignored. */
+  /** Replaces what the user fills in; for a repeating event, every time. */
   function updateEvent(id: string, fields: EventFields) {
     const f = clean(fields)
-    const existing = events.value.find((e) => e.id === id)
+    const existing = eventById(id)
     if (!f || !existing) return
-    commit({ kind: 'event', event: { id, date: existing.date, ...f } })
+    // Days left out stay left out, also when the event moves to another day of the week
+    const skippedDates = existing.skippedDates
+      ?.map((d) => moveOccurrence(existing, f, d))
+      .filter((d) => d !== null)
+    commit({
+      kind: 'event',
+      event: { id, ...f, ...(skippedDates?.length ? { skippedDates } : {}) },
+    })
+  }
+
+  /** Changes one time of a repeating event (`start`, its first day): it becomes its own event */
+  function updateOccurrence(id: string, start: string, fields: EventFields) {
+    const f = clean({ ...fields, repeat: '' })
+    const existing = eventById(id)
+    if (!f || !existing) return
+    const length = daysBetween(existing.date, existing.endDate ?? existing.date)
+    const before = clean({ ...existing, date: start, endDate: addDays(start, length), repeat: '' })
+    if (JSON.stringify(f) === JSON.stringify(before)) return
+    // Add before leaving out: if only the first arrives, it's there twice rather than gone
+    addEvent(f)
+    skipOccurrence(id, start)
+  }
+
+  /** Leaves out one time of a repeating event */
+  function skipOccurrence(id: string, start: string) {
+    const existing = eventById(id)
+    if (!existing) return
+    const skippedDates = [...new Set([...(existing.skippedDates ?? []), start])].sort()
+    commit({ kind: 'event', event: { ...existing, skippedDates } })
+  }
+
+  /** Puts back one time that was left out (undo) */
+  function restoreOccurrence(id: string, start: string) {
+    const existing = eventById(id)
+    if (!existing) return
+    const { skippedDates = [], ...event } = existing
+    const left = skippedDates.filter((d) => d !== start)
+    commit({ kind: 'event', event: { ...event, ...(left.length ? { skippedDates: left } : {}) } })
   }
 
   function removeEvent(id: string) {
@@ -331,6 +394,9 @@ export const useCalendarStore = defineStore('calendar', () => {
     eventsOn,
     addEvent,
     updateEvent,
+    updateOccurrence,
+    skipOccurrence,
+    restoreOccurrence,
     removeEvent,
     restoreEvent,
     snapshot,

@@ -8,7 +8,7 @@
     "dev:web": "pnpm --filter web dev",
     "dev:server": "pnpm --filter api dev",
     "build": "pnpm --filter web build && pnpm --filter api type-check",
-    "test": "pnpm --filter api test",
+    "test": "pnpm --filter api test && pnpm --filter web test",
     "lint": "pnpm --filter web lint",
     "generate:types": "pnpm --filter web generate:types"
   },

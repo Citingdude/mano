@@ -41,7 +41,8 @@ const sheet = ref<
  */
 type ClearedShift = { date: string; typeId: string }
 type Notice =
-  | { kind: 'plan'; event: CalendarEvent }
+  /** `start`: only that time of a repeating plan was deleted */
+  | { kind: 'plan'; event: CalendarEvent; start?: string }
   /** Every shift cleared while this banner shows: undo puts them all back */
   | { kind: 'shift'; cleared: ClearedShift[] }
   | { kind: 'refused'; count: number }
@@ -55,8 +56,8 @@ function show(n: Notice) {
   noticeKey.value = ++noticeRun
 }
 
-function onRemoved(e: CalendarEvent) {
-  show({ kind: 'plan', event: e })
+function onRemoved(event: CalendarEvent, start?: string) {
+  show({ kind: 'plan', event, start })
 }
 
 /**
@@ -89,7 +90,14 @@ const noticeText = computed(() => {
   if (!n) return null
   switch (n.kind) {
     case 'plan':
-      return { title: 'Plan verwijderd', detail: n.event.title }
+      return {
+        title: 'Plan verwijderd',
+        detail: n.start
+          ? `${n.event.title}, ${dayFormat.format(new Date(`${n.start}T00:00:00`))}`
+          : n.event.repeat
+            ? `${n.event.title}, alle keren`
+            : n.event.title,
+      }
     case 'shift': {
       if (n.cleared.length > 1) {
         const days = n.cleared
@@ -116,7 +124,8 @@ const noticeText = computed(() => {
 
 function undo() {
   const n = notice.value
-  if (n?.kind === 'plan') store.restoreEvent(n.event)
+  if (n?.kind === 'plan' && n.start) store.restoreOccurrence(n.event.id, n.start)
+  else if (n?.kind === 'plan') store.restoreEvent(n.event)
   else if (n?.kind === 'shift') {
     // Only days that are still empty: a shift may have been set there meanwhile
     for (const { date, typeId } of n.cleared) {
@@ -175,6 +184,11 @@ function shift(months: number) {
 /** Back to this month; jumps the open agenda to today, if one is open */
 function goToday() {
   showMonth(now.value, selected.value ? today.value : null)
+}
+
+/** A plan was saved on another day: go there, with the agenda open if it was */
+function onMoved(date: string) {
+  showMonth(new Date(`${date}T00:00:00`), selected.value ? date : null)
 }
 
 function closeDay() {
@@ -377,6 +391,7 @@ watch(filling, (on) => {
       :date="sheet.date"
       :event-id="sheet.eventId"
       @removed="onRemoved"
+      @moved="onMoved"
       @close="sheet = null"
     />
     <ShiftSheet

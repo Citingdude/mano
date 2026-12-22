@@ -1,0 +1,68 @@
+# Deploys one commit to one place on the Hetzner server. Called by deploy.yml, once for
+# staging and once for production.
+name: Deploy to
+
+on:
+  workflow_call:
+    inputs:
+      target: # staging or production; also picks the web-<target> artifact
+        type: string
+        required: true
+      app_dir: # the checkout on the server
+        type: string
+        required: true
+      web_dir: # the folder nginx serves
+        type: string
+        required: true
+      pm2_name:
+        type: string
+        required: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    # One deploy at a time per target; a newer one waits instead of cancelling one halfway
+    concurrency:
+      group: deploy-${{ inputs.target }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-${{ inputs.target }}
+          path: dist
+
+      - name: Set up SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host server
+            HostName ${{ secrets.DEPLOY_HOST }}
+            User ${{ secrets.DEPLOY_USER }}
+            Port ${{ vars.DEPLOY_PORT || '22' }}
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+          EOF
+
+      # API first: the new web app may call endpoints only the new API has
+      - name: Deploy the API
+        env:
+          APP_DIR: ${{ inputs.app_dir }}
+          PM2_NAME: ${{ inputs.pm2_name }}
+        run: |
+          ssh server "set -e
+            cd $APP_DIR
+            git fetch --quiet origin $GITHUB_SHA
+            git reset --hard $GITHUB_SHA
+            MANO_PM2_NAME=$PM2_NAME bash scripts/deploy-server.sh"
+
+      - name: Deploy the web app
+        env:
+          WEB_DIR: ${{ inputs.web_dir }}
+        # Trailing slash on dist/: copy its contents, not the folder. --delay-updates puts the
+        # new files in place together at the end, so visitors don't get a half-copied app.
+        run: rsync -az --delete --delay-updates dist/ "server:$WEB_DIR/"

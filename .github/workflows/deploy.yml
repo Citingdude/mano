@@ -1,21 +1,20 @@
-# On every push to main (a merged PR): test, build, then deploy the API and the web app to
-# the Hetzner server. See the "Deploy" section of the README for the secrets it needs.
+# On every push to main (a merged PR): test, build, deploy to staging, wait for approval, then
+# deploy the same commit to production. See the "Deploy" section of the README for the setup.
 name: Deploy
 
 on:
   push:
     branches: [main]
-  workflow_dispatch: # also a "Run workflow" button in the Actions tab
+  # Also a "Run workflow" button in the Actions tab. Run on another branch, it stops after
+  # staging: a way to try a branch before merging it.
+  workflow_dispatch:
 
-# One deploy at a time; a newer push waits instead of cancelling one halfway
-concurrency:
-  group: deploy
-  cancel-in-progress: false
+permissions:
+  contents: read
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment: production
     steps:
       - uses: actions/checkout@v4
 
@@ -34,37 +33,50 @@ jobs:
       - name: Build the web app and type-check the API
         run: pnpm build
 
-      - name: Set up SSH
+      # The same code, only named differently on the home screen
+      - name: Build the web app for staging
         env:
-          SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-        run: |
-          mkdir -p ~/.ssh && chmod 700 ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
-          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          cat > ~/.ssh/config <<EOF
-          Host server
-            HostName ${{ secrets.DEPLOY_HOST }}
-            User ${{ secrets.DEPLOY_USER }}
-            Port ${{ vars.DEPLOY_PORT || '22' }}
-            IdentityFile ~/.ssh/deploy_key
-            IdentitiesOnly yes
-          EOF
+          MANO_APP_NAME: Mano Staging
+        run: pnpm --filter web build-only --outDir dist-staging
 
-      # API first: the new web app may call endpoints only the new API has
-      - name: Deploy the API
-        env:
-          APP_DIR: ${{ vars.DEPLOY_APP_DIR || '~/mano' }}
-        run: |
-          ssh server "set -e
-            cd $APP_DIR
-            git fetch --quiet origin main
-            git reset --hard $GITHUB_SHA
-            bash scripts/deploy-server.sh"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-production
+          path: web/dist/
+          if-no-files-found: error
 
-      - name: Deploy the web app
-        env:
-          WEB_DIR: ${{ vars.DEPLOY_WEB_DIR || '/var/www/mano' }}
-        # Trailing slash on dist/: copy its contents, not the folder. --delay-updates puts the
-        # new files in place together at the end, so visitors don't get a half-copied app.
-        run: rsync -az --delete --delay-updates web/dist/ "server:$WEB_DIR/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-staging
+          path: web/dist-staging/
+          if-no-files-found: error
+
+  staging:
+    needs: build
+    uses: ./.github/workflows/deploy-to.yml
+    with:
+      target: staging
+      app_dir: ${{ vars.DEPLOY_STAGING_APP_DIR || '~/mano-staging' }}
+      web_dir: ${{ vars.DEPLOY_STAGING_WEB_DIR || '/var/www/mano-staging' }}
+      pm2_name: mano-api-staging
+    secrets: inherit
+
+  # Waits for the required reviewer set on the "production" environment. A job of its own,
+  # without a concurrency group: a run nobody approves must not hold up newer ones.
+  approve:
+    needs: staging
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - run: echo "Approved $GITHUB_SHA for production"
+
+  production:
+    needs: approve
+    uses: ./.github/workflows/deploy-to.yml
+    with:
+      target: production
+      app_dir: ${{ vars.DEPLOY_APP_DIR || '~/mano' }}
+      web_dir: ${{ vars.DEPLOY_WEB_DIR || '/var/www/mano' }}
+      pm2_name: mano-api
+    secrets: inherit

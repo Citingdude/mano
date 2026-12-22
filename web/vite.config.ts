@@ -12,9 +12,17 @@ export default defineConfig(({ mode }) => {
   // config only; the app itself would only see VITE_ ones.
   const env = loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), '')
 
+  // Under the home screen icon and in the browser tab. The staging build calls itself
+  // "Mano Staging", so the two are easy to tell apart on a phone.
+  const appName = env.MANO_APP_NAME || 'Mano'
+
   return {
     plugins: [
       vue(),
+      {
+        name: 'mano-app-name',
+        transformIndexHtml: (html) => html.replaceAll('%APP_NAME%', appName),
+      },
       vueDevTools(),
       tailwindcss(),
       VitePWA({
@@ -31,8 +39,8 @@ export default defineConfig(({ mode }) => {
         includeAssets: ['favicon.ico', 'icon.svg', 'apple-touch-icon-180x180.png'],
         manifest: {
           id: '/',
-          name: 'Mano',
-          short_name: 'Mano',
+          name: appName,
+          short_name: appName,
           description: 'Our shared month overview: work shifts and plans at a glance',
           lang: 'nl',
           theme_color: '#4f46e5',

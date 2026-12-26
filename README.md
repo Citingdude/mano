@@ -1,6 +1,9 @@
 # Mano
 
-Our shared calendar: a quick month overview with work shifts and plans.
+Our shared app, in parts:
+
+- **Kalender**: a quick month overview with work shifts and plans
+- **Taken**: things to do, for one of us or both, with reminders as notifications
 
 ## Layout
 
@@ -41,6 +44,30 @@ Add more users and change passwords from `api/` (each asks for the password):
 node src/main.ts add-user glenn --name Glenn --person glenn
 node src/main.ts set-password glenn   # also logs out all their devices
 ```
+
+### Reminders
+
+A task's reminder is sent as a notification (Web Push) to the devices of whoever the task is
+for: the login linked to that person, or everyone when it's shared or for someone without a
+login. Each device turns notifications on for itself, under Account or when setting a
+reminder; an iPhone only allows it for the app on the home screen.
+
+The API checks for due reminders every 15 seconds ([reminders.ts](api/src/tasks/reminders.ts)).
+It makes its own keys on first use and keeps them in the database. Set `MANO_PUSH_SUBJECT` in
+`api/.env` to a contact address (`mailto:` or the app's `https://` address): push services get
+it with every notification.
+
+There is no service worker in development, so to try notifications locally, run the
+production build: `pnpm --filter web build`, then `pnpm --filter web preview`, with
+`pnpm dev:server` beside it.
+
+### Adding a part
+
+A route with `meta: { tabs: true }` ([router](web/src/router/index.ts)), a tab in
+[TabBar.vue](web/src/components/TabBar.vue), and a store that registers with the
+[sync store](web/src/stores/sync.ts), which gives it offline use and sending changes later.
+[tasks.ts](web/src/stores/tasks.ts) is a small example. On the API side: a folder like
+`api/src/tasks/` and its routes in `app.ts`.
 
 ### People
 

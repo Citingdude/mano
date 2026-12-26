@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Mano API",
-    "description": "Backend for Mano, our shared calendar",
+    "description": "Backend for Mano, our shared calendar and tasks",
     "version": "0.1.0"
   },
   "components": {
@@ -272,11 +272,16 @@
           "events": {
             "type": "integer",
             "minimum": 0
+          },
+          "tasks": {
+            "type": "integer",
+            "minimum": 0
           }
         },
         "required": [
           "shifts",
-          "events"
+          "events",
+          "tasks"
         ],
         "description": "How much an import stored"
       },
@@ -300,6 +305,13 @@
             "items": {
               "$ref": "#/components/schemas/CalendarEvent"
             }
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Task"
+            },
+            "description": "Missing in exports from before there were tasks"
           }
         },
         "required": [
@@ -308,6 +320,42 @@
           "events"
         ],
         "description": "An export file from the app (the Exporteren menu item)"
+      },
+      "Task": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Made by the app, e.g. \"mbx3k2a9f1\""
+          },
+          "title": {
+            "type": "string"
+          },
+          "date": {
+            "$ref": "#/components/schemas/Date"
+          },
+          "personId": {
+            "type": "string",
+            "description": "Who does it; none means a shared task"
+          },
+          "remindAt": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 253402300799,
+            "description": "When to send a notification, in unix seconds; none means no reminder"
+          },
+          "doneAt": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 253402300799,
+            "description": "When it was done, in unix seconds; none means still to do"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "description": "Something to do"
       },
       "Person": {
         "type": "object",
@@ -332,6 +380,82 @@
           "color"
         ],
         "description": "Someone a plan can be for"
+      },
+      "TaskInput": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "date": {
+            "$ref": "#/components/schemas/Date"
+          },
+          "personId": {
+            "type": "string",
+            "description": "Who does it; none means a shared task"
+          },
+          "remindAt": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 253402300799,
+            "description": "When to send a notification, in unix seconds; none means no reminder"
+          },
+          "doneAt": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 253402300799,
+            "description": "When it was done, in unix seconds; none means still to do"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "description": "A task's fields; the id is in the URL"
+      },
+      "PushKey": {
+        "type": "object",
+        "properties": {
+          "publicKey": {
+            "type": "string",
+            "description": "The VAPID public key, base64url"
+          }
+        },
+        "required": [
+          "publicKey"
+        ],
+        "description": "What a browser needs to subscribe to notifications"
+      },
+      "PushSubscription": {
+        "type": "object",
+        "properties": {
+          "endpoint": {
+            "type": "string",
+            "maxLength": 2000,
+            "format": "uri"
+          },
+          "keys": {
+            "type": "object",
+            "properties": {
+              "p256dh": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{87}=?$"
+              },
+              "auth": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{22}(==)?$"
+              }
+            },
+            "required": [
+              "p256dh",
+              "auth"
+            ]
+          }
+        },
+        "required": [
+          "endpoint",
+          "keys"
+        ],
+        "description": "A browser's push subscription"
       }
     },
     "parameters": {}
@@ -794,7 +918,7 @@
         ],
         "operationId": "import",
         "summary": "Import an export file",
-        "description": "Merges it into the calendar the way the app does: on the same day the file's shift wins, events are combined by id, nothing is deleted. All or nothing: when one item is invalid, nothing is stored.",
+        "description": "Merges it into the calendar the way the app does: on the same day the file's shift wins, events and tasks are combined by id, nothing is deleted. All or nothing: when one item is invalid, nothing is stored.",
         "requestBody": {
           "required": true,
           "content": {
@@ -865,6 +989,266 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tasks": {
+      "get": {
+        "tags": [
+          "tasks"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "operationId": "list_tasks",
+        "summary": "Get all tasks",
+        "description": "Also the ones that are done.",
+        "responses": {
+          "200": {
+            "description": "The tasks, oldest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Task"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tasks/{id}": {
+      "put": {
+        "tags": [
+          "tasks"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "operationId": "put_task",
+        "summary": "Save a task",
+        "description": "Creates the task, or replaces it if the id exists; safe to repeat. A reminder that has already passed when it is saved is not sent.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path",
+            "description": "The task id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved; the title comes back trimmed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid task",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "tasks"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "operationId": "delete_task",
+        "summary": "Remove a task",
+        "description": "Succeeds when the task doesn't exist too, so it's safe to repeat.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path",
+            "description": "The task id"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/push/key": {
+      "get": {
+        "tags": [
+          "push"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "operationId": "get_push_key",
+        "summary": "The key to subscribe to notifications with",
+        "responses": {
+          "200": {
+            "description": "The key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushKey"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/push/subscription": {
+      "put": {
+        "tags": [
+          "push"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "operationId": "put_push_subscription",
+        "summary": "Turn on notifications on this device",
+        "description": "They stop when this device is logged out. Safe to repeat.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushSubscription"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Turned on"
+          },
+          "400": {
+            "description": "Not a usable subscription",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "push"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "operationId": "delete_push_subscription",
+        "summary": "Turn off notifications on this device",
+        "responses": {
+          "204": {
+            "description": "Turned off"
           },
           "401": {
             "description": "Not logged in",

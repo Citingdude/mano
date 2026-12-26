@@ -27,13 +27,15 @@ export default defineConfig(({ mode }) => {
           // The service worker answers page loads with index.html (for offline use). Not for
           // the API: /api/docs must reach the server.
           navigateFallbackDenylist: [/^\/api\//],
+          // Adds notifications (public/push-sw.js) to the generated service worker
+          importScripts: ['push-sw.js'],
         },
         includeAssets: ['favicon.ico', 'icon.svg', 'apple-touch-icon-180x180.png'],
         manifest: {
           id: '/',
           name: 'Mano',
           short_name: 'Mano',
-          description: 'Our shared month overview: work shifts and plans at a glance',
+          description: 'Our shared calendar and tasks: shifts, plans and reminders',
           lang: 'nl',
           theme_color: '#4f46e5',
           background_color: '#ffffff',

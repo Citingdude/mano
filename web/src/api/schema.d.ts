@@ -177,7 +177,7 @@ export interface paths {
         put?: never;
         /**
          * Import an export file
-         * @description Merges it into the calendar the way the app does: on the same day the file's shift wins, events are combined by id, nothing is deleted. All or nothing: when one item is invalid, nothing is stored.
+         * @description Merges it into the calendar the way the app does: on the same day the file's shift wins, events and tasks are combined by id, nothing is deleted. All or nothing: when one item is invalid, nothing is stored.
          */
         post: operations["import"];
         delete?: never;
@@ -201,6 +201,88 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get all tasks
+         * @description Also the ones that are done.
+         */
+        get: operations["list_tasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save a task
+         * @description Creates the task, or replaces it if the id exists; safe to repeat. A reminder that has already passed when it is saved is not sent.
+         */
+        put: operations["put_task"];
+        post?: never;
+        /**
+         * Remove a task
+         * @description Succeeds when the task doesn't exist too, so it's safe to repeat.
+         */
+        delete: operations["delete_task"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/push/key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The key to subscribe to notifications with */
+        get: operations["get_push_key"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/push/subscription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Turn on notifications on this device
+         * @description They stop when this device is logged out. Safe to repeat.
+         */
+        put: operations["put_push_subscription"];
+        post?: never;
+        /** Turn off notifications on this device */
+        delete: operations["delete_push_subscription"];
         options?: never;
         head?: never;
         patch?: never;
@@ -311,6 +393,7 @@ export interface components {
         ImportResult: {
             shifts: number;
             events: number;
+            tasks: number;
         };
         /** @description An export file from the app (the Exporteren menu item) */
         ImportRequest: {
@@ -321,6 +404,21 @@ export interface components {
                 [key: string]: string;
             };
             events: components["schemas"]["CalendarEvent"][];
+            /** @description Missing in exports from before there were tasks */
+            tasks?: components["schemas"]["Task"][];
+        };
+        /** @description Something to do */
+        Task: {
+            /** @description Made by the app, e.g. "mbx3k2a9f1" */
+            id: string;
+            title: string;
+            date?: components["schemas"]["Date"];
+            /** @description Who does it; none means a shared task */
+            personId?: string;
+            /** @description When to send a notification, in unix seconds; none means no reminder */
+            remindAt?: number;
+            /** @description When it was done, in unix seconds; none means still to do */
+            doneAt?: number;
         };
         /** @description Someone a plan can be for */
         Person: {
@@ -333,6 +431,31 @@ export interface components {
              * @example #3b82f6
              */
             color: string;
+        };
+        /** @description A task's fields; the id is in the URL */
+        TaskInput: {
+            title: string;
+            date?: components["schemas"]["Date"];
+            /** @description Who does it; none means a shared task */
+            personId?: string;
+            /** @description When to send a notification, in unix seconds; none means no reminder */
+            remindAt?: number;
+            /** @description When it was done, in unix seconds; none means still to do */
+            doneAt?: number;
+        };
+        /** @description What a browser needs to subscribe to notifications */
+        PushKey: {
+            /** @description The VAPID public key, base64url */
+            publicKey: string;
+        };
+        /** @description A browser's push subscription */
+        PushSubscription: {
+            /** Format: uri */
+            endpoint: string;
+            keys: {
+                p256dh: string;
+                auth: string;
+            };
         };
     };
     responses: never;
@@ -735,6 +858,206 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Person"][];
                 };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_tasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tasks, oldest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"][];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    put_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The task id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskInput"];
+            };
+        };
+        responses: {
+            /** @description Saved; the title comes back trimmed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            /** @description Invalid task */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The task id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_push_key: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The key */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushKey"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    put_push_subscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushSubscription"];
+            };
+        };
+        responses: {
+            /** @description Turned on */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a usable subscription */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_push_subscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Turned off */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Not logged in */
             401: {

@@ -10,8 +10,10 @@ import { authRoutes } from './auth/routes.ts'
 import { SESSION_COOKIE } from './auth/session.ts'
 import { calendarRoutes } from './calendar/routes.ts'
 import { peopleRoutes } from './people/routes.ts'
+import { pushRoutes } from './push/routes.ts'
 import { AppError } from './shared/errors.ts'
 import { createRouter } from './shared/router.ts'
+import { taskRoutes } from './tasks/routes.ts'
 
 const HealthResponse = z
   .object({
@@ -42,6 +44,8 @@ const api = createRouter()
   .route('/', authRoutes)
   .route('/', calendarRoutes)
   .route('/', peopleRoutes)
+  .route('/', taskRoutes)
+  .route('/', pushRoutes)
 
 export const app = createRouter().route('/api', api)
 
@@ -57,7 +61,7 @@ const specInfo = {
   openapi: '3.1.0',
   info: {
     title: 'Mano API',
-    description: 'Backend for Mano, our shared calendar',
+    description: 'Backend for Mano, our shared calendar and tasks',
     version: pkg.version,
   },
 }

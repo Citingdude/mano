@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue'
 import { useCalendarStore } from '@/stores/calendar'
+import { usePeopleStore } from '@/stores/people'
 import { TOGETHER } from '@/lib/people'
 import { formatDays } from '@/lib/date'
 import { addDays, REPEAT_LABELS } from '@/lib/recurrence'
@@ -18,6 +19,7 @@ const emit = defineEmits<{
   close: []
 }>()
 const store = useCalendarStore()
+const people = usePeopleStore()
 const headingId = useId()
 
 const label = computed(() =>
@@ -31,7 +33,7 @@ const shift = computed(() => store.shiftTypeFor(props.date))
 const events = computed(() =>
   store.eventsOn(props.date).map((e) => ({
     ...e,
-    person: store.personById(e.personId),
+    person: people.personById(e.personId),
     /** What else there is to know: on which days, and how often it comes back */
     days: [
       e.dayCount > 1 && formatDays(e.start, addDays(e.start, e.dayCount - 1)),

@@ -8,6 +8,7 @@ import ShiftSheet from '@/components/ShiftSheet.vue'
 import type { CalendarEvent } from '@/lib/types'
 import DataMenu from '@/components/DataMenu.vue'
 import AppIcon from '@/components/AppIcon.vue'
+import ToastArea from '@/components/ToastArea.vue'
 import UndoToast from '@/components/UndoToast.vue'
 import { dateKey } from '@/lib/date'
 import { shiftName } from '@/lib/shifts'
@@ -37,7 +38,7 @@ const sheet = ref<
 
 /**
  * The banner at the top, for a few seconds (UndoToast times it): a plan just deleted or a
- * shift just cleared, offered for undo, or changes the server refused.
+ * shift just cleared, offered for undo.
  */
 type ClearedShift = { date: string; typeId: string }
 type Notice =
@@ -45,7 +46,6 @@ type Notice =
   | { kind: 'plan'; event: CalendarEvent; start?: string }
   /** Every shift cleared while this banner shows: undo puts them all back */
   | { kind: 'shift'; cleared: ClearedShift[] }
-  | { kind: 'refused'; count: number }
 const notice = ref<Notice | null>(null)
 /** A new key makes a new banner; the same key updates the one showing (and restarts its timer) */
 let noticeRun = 0
@@ -88,38 +88,27 @@ const shortDayFormat = new Intl.DateTimeFormat('nl-BE', {
 const noticeText = computed(() => {
   const n = notice.value
   if (!n) return null
-  switch (n.kind) {
-    case 'plan':
-      return {
-        title: 'Plan verwijderd',
-        detail: n.start
-          ? `${n.event.title}, ${dayFormat.format(new Date(`${n.start}T00:00:00`))}`
-          : n.event.repeat
-            ? `${n.event.title}, alle keren`
-            : n.event.title,
-      }
-    case 'shift': {
-      if (n.cleared.length > 1) {
-        const days = n.cleared
-          .map((c) => c.date)
-          .sort()
-          .map((d) => shortDayFormat.format(new Date(`${d}T00:00:00`)))
-        return { title: `${n.cleared.length} shiften gewist`, detail: days.join(', ') }
-      }
-      const { date, typeId } = n.cleared[0]!
-      const type = store.shiftTypes.find((t) => t.id === typeId)
-      const day = dayFormat.format(new Date(`${date}T00:00:00`))
-      return { title: 'Shift gewist', detail: type ? `${shiftName(type)}, ${day}` : day }
+  if (n.kind === 'plan') {
+    return {
+      title: 'Plan verwijderd',
+      detail: n.start
+        ? `${n.event.title}, ${dayFormat.format(new Date(`${n.start}T00:00:00`))}`
+        : n.event.repeat
+          ? `${n.event.title}, alle keren`
+          : n.event.title,
     }
-    default:
-      return {
-        title: 'Niet opgeslagen',
-        detail:
-          (n.count === 1
-            ? 'De server weigerde een wijziging.'
-            : `De server weigerde ${n.count} wijzigingen.`) + ' Je ziet nu wat er wel bewaard is.',
-      }
   }
+  if (n.cleared.length > 1) {
+    const days = n.cleared
+      .map((c) => c.date)
+      .sort()
+      .map((d) => shortDayFormat.format(new Date(`${d}T00:00:00`)))
+    return { title: `${n.cleared.length} shiften gewist`, detail: days.join(', ') }
+  }
+  const { date, typeId } = n.cleared[0]!
+  const type = store.shiftTypes.find((t) => t.id === typeId)
+  const day = dayFormat.format(new Date(`${date}T00:00:00`))
+  return { title: 'Shift gewist', detail: type ? `${shiftName(type)}, ${day}` : day }
 })
 
 function undo() {
@@ -134,19 +123,6 @@ function undo() {
   }
   notice.value = null
 }
-
-// The server refused changes (they were dropped, and the calendar reloaded): say so
-watch(
-  () => store.refusedCount,
-  (count) => {
-    if (!count) return
-    const n = notice.value
-    if (n?.kind === 'refused') n.count += count
-    else show({ kind: 'refused', count })
-    store.refusedCount = 0
-  },
-  { immediate: true },
-)
 
 const monthName = computed(() => month.value.toLocaleDateString('nl-BE', { month: 'long' }))
 const isThisYear = computed(() => month.value.getFullYear() === now.value.getFullYear())
@@ -271,7 +247,9 @@ watch(filling, (on) => {
 </script>
 
 <template>
-  <div class="mx-auto flex h-dvh max-w-3xl flex-col bg-white lg:max-w-6xl">
+  <div
+    class="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col bg-white pb-(--tab-bar-space) lg:max-w-6xl"
+  >
     <header class="px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 sm:px-4">
       <!-- Month in the middle, the pills either side: one row, so the grid gets the height -->
       <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
@@ -362,28 +340,16 @@ watch(filling, (on) => {
       </button>
     </ShiftPalette>
 
-    <!-- Undo, or a warning: a banner at the top, clear of the thumb-zone controls -->
-    <div
-      class="pointer-events-none fixed inset-x-0 top-[max(0.5rem,env(safe-area-inset-top))] z-30 grid justify-items-center px-3"
-      aria-live="polite"
-    >
-      <!-- One grid cell for all: a banner replacing another overlaps it while they swap,
-           instead of both squeezing in side by side -->
-      <Transition name="toast">
-        <UndoToast
-          v-if="notice && noticeText"
-          :key="noticeKey"
-          class="[grid-area:1/1]"
-          :title="noticeText.title"
-          :detail="noticeText.detail"
-          :tone="notice.kind === 'refused' ? 'warning' : 'delete'"
-          :undo="notice.kind !== 'refused'"
-          :duration="notice.kind === 'refused' ? 8000 : undefined"
-          @undo="undo"
-          @dismiss="notice = null"
-        />
-      </Transition>
-    </div>
+    <ToastArea>
+      <UndoToast
+        v-if="notice && noticeText"
+        :key="noticeKey"
+        :title="noticeText.title"
+        :detail="noticeText.detail"
+        @undo="undo"
+        @dismiss="notice = null"
+      />
+    </ToastArea>
 
     <PlanSheet
       v-if="sheet?.kind === 'plan'"
@@ -402,28 +368,3 @@ watch(filling, (on) => {
     />
   </div>
 </template>
-
-<style scoped>
-/* Undo banner: drops in from the top with a little overshoot, slides back up to leave */
-.toast-enter-active {
-  transition:
-    opacity 0.2s ease-out,
-    translate 0.4s cubic-bezier(0.34, 1.3, 0.64, 1);
-}
-.toast-leave-active {
-  transition:
-    opacity 0.18s ease-in,
-    translate 0.2s ease-in;
-}
-.toast-enter-from,
-.toast-leave-to {
-  opacity: 0;
-  @media (prefers-reduced-motion: no-preference) {
-    translate: 0 -120%;
-  }
-}
-/* Swiped away: the swipe already carried it off; just fade what's left */
-.toast-leave-active[data-swiped] {
-  transition: opacity 0.16s ease-in;
-}
-</style>

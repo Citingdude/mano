@@ -1,5 +1,5 @@
 /**
- * Mano backend: the API behind the shared calendar.
+ * Mano backend: the API behind the shared calendar and tasks.
  *
  * `pnpm dev` starts the server. Other commands (run from api/):
  * - `node src/main.ts add-user glenn --name Glenn` adds a user (asks for the password)
@@ -14,6 +14,7 @@ import { parseArgs } from 'node:util'
 import { app, openapiSpec } from './app.ts'
 import { CliError, addPersonCommand, addUserCommand, setPasswordCommand } from './cli.ts'
 import { db } from './shared/db.ts'
+import { startReminders } from './tasks/reminders.ts'
 import { ConfigError, ensureInitialUser } from './users/initial-user.ts'
 
 const HELP = `Mano backend
@@ -39,6 +40,8 @@ Environment:
   MANO_ADMIN_USERNAME, MANO_ADMIN_PASSWORD, MANO_ADMIN_NAME
                      The first user, created when the server starts and there are no
                      users yet; ignored once there are. MANO_ADMIN_NAME is optional.
+  MANO_PUSH_SUBJECT  Contact address given to push services with every notification:
+                     mailto:you@example.com or https://... (default a placeholder)
 
 \`pnpm dev\` and \`pnpm start\` also read these from api/.env when it exists.`
 
@@ -67,6 +70,7 @@ async function startServer() {
 
   const server = serve({ fetch: app.fetch, hostname, port: Number(port) }, () => {
     console.info(`listening on http://${addr} (docs at http://${addr}/api/docs)`)
+    startReminders()
   })
   server.on('error', (error) => {
     console.error(`could not listen on ${addr}, is something else using it?`)

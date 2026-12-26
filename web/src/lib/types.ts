@@ -23,6 +23,15 @@ export type EventFields = Omit<CalendarEvent, 'id' | 'skippedDates' | 'repeat'> 
   repeat?: CalendarEvent['repeat'] | ''
 }
 
+/**
+ * Something to do: `date` is the day to do it by, `remindAt` and `doneAt` are moments in unix
+ * seconds, `personId` who does it (absent: a shared task).
+ */
+export type Task = Schema<'Task'>
+
+/** The parts of a task the user fills in; '' counts as absent */
+export type TaskFields = Omit<Task, 'id' | 'doneAt'>
+
 /** A plan as it is on one of its days */
 export interface EventOnDay extends CalendarEvent {
   /** The first day of this time: `date`, or a later one when it repeats */

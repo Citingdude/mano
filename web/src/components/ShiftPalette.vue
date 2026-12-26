@@ -45,10 +45,7 @@ watch(stamp, async (id) => {
 
 <template>
   <!-- Plain bar: two floating pills, like the iOS Calendar toolbar. The left one comes from the parent. -->
-  <div
-    v-if="!active"
-    class="flex items-center justify-between gap-2 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4"
-  >
+  <div v-if="!active" class="flex items-center justify-between gap-2 px-3 pt-2 pb-2 sm:px-4">
     <slot />
     <button
       type="button"
@@ -67,7 +64,7 @@ watch(stamp, async (id) => {
     </button>
   </div>
 
-  <div v-else class="px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+  <div v-else class="px-2 pt-2 pb-2">
     <div
       class="panel glass rounded-[1.75rem] px-3 pt-2.5 pb-2"
       role="group"

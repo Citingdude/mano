@@ -143,9 +143,8 @@ h3 {
   z-index: 1;
   overflow: clip;
 }
-/* Plain bar ⇄ fill bar: no stretching. Both stay at their own size, pinned to the
-   bottom. The new bar shows as is (the fill card plays its own entrance inside it),
-   while the old one fades away underneath. */
+/* The bar for filling in shifts: no stretching. It shows as is when it comes (its card
+   plays its own entrance) and fades away when it goes. */
 ::view-transition-old(bottom-bar),
 ::view-transition-new(bottom-bar) {
   height: 100%;

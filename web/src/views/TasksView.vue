@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
 import DataMenu from '@/components/DataMenu.vue'
+import PageHeader from '@/components/PageHeader.vue'
 import TaskRow from '@/components/TaskRow.vue'
 import TaskSheet from '@/components/TaskSheet.vue'
 import ToastArea from '@/components/ToastArea.vue'
@@ -43,14 +44,10 @@ function undo() {
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col bg-canvas">
-    <header
-      class="mx-auto w-full max-w-3xl px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 sm:px-4"
-    >
-      <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-        <h1 class="col-start-2 text-center text-lg leading-tight font-bold tracking-tight">
-          Taken
-        </h1>
-        <div class="glass flex items-center justify-self-end rounded-full p-0.5">
+    <PageHeader class="mx-auto w-full max-w-3xl">
+      Taken
+      <template #end>
+        <div class="glass flex items-center rounded-full p-0.5">
           <button
             type="button"
             class="grid size-10 place-items-center rounded-full active:bg-black/5"
@@ -61,8 +58,8 @@ function undo() {
           </button>
           <DataMenu />
         </div>
-      </div>
-    </header>
+      </template>
+    </PageHeader>
 
     <main class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
       <div

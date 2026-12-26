@@ -5,8 +5,8 @@ import { shiftName } from '@/lib/shifts'
 import { prefersReducedMotion } from '@/lib/swipe'
 
 /**
- * Quick fill: an explicit mode. Outside it, tapping a day only selects it. Inside it, the
- * bar turns dark and says what a tap will do, until "Klaar".
+ * Quick fill: an explicit mode. Outside it there's no bar, and tapping a day only selects
+ * it. Inside it, the bar says what a tap will do, until "Klaar".
  */
 const active = defineModel<boolean>('active', { required: true })
 /** Selected stamp: a shift type id, 'clear', or null (none chosen yet) */
@@ -44,27 +44,7 @@ watch(stamp, async (id) => {
 </script>
 
 <template>
-  <!-- Plain bar: two floating pills, like the iOS Calendar toolbar. The left one comes from the parent. -->
-  <div v-if="!active" class="flex items-center justify-between gap-2 px-3 pt-2 pb-2 sm:px-4">
-    <slot />
-    <button
-      type="button"
-      class="glass flex min-h-11 items-center gap-2 rounded-full pr-5 pl-3.5 font-semibold"
-      @click="active = true"
-    >
-      <span class="grid grid-cols-2 gap-0.5" aria-hidden="true">
-        <span
-          v-for="t in store.shiftTypes.slice(0, 4)"
-          :key="t.id"
-          class="size-2 rounded-[3px]"
-          :style="{ backgroundColor: t.fg }"
-        />
-      </span>
-      Shifts invullen
-    </button>
-  </div>
-
-  <div v-else class="px-2 pt-2 pb-2">
+  <div v-if="active" class="px-2 pt-2 pb-2">
     <div
       class="panel glass rounded-[1.75rem] px-3 pt-2.5 pb-2"
       role="group"
@@ -203,10 +183,10 @@ watch(stamp, async (id) => {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  /* Opening: the card rises out of the "Shifts invullen" pill (bottom right), then
+  /* Opening: the card rises from the bottom, then
      the tiles cascade in from the right, the way the row scrolls */
   .panel {
-    transform-origin: 85% 100%;
+    transform-origin: 50% 100%;
     animation: panel-in 0.42s cubic-bezier(0.32, 1.25, 0.6, 1) both;
   }
   .chip {

@@ -8,7 +8,9 @@ import AppIcon from './AppIcon.vue'
  * The parts of the app, in a floating glass capsule like the iOS tab bar. Pages scroll
  * underneath: they keep `--tab-bar-space` (main.css) free at the bottom.
  *
- * A new part: a route with `meta: { tabs: true }`, and a tab here.
+ * It only switches between parts; a part's own buttons go in its PageHeader. A new part: a
+ * route with `meta: { tabs: true }`, and a tab here. There's room for five on a phone; for
+ * more, make the fifth one "Meer", a page with the rest.
  */
 const tabs = [
   { name: 'calendar', icon: 'calendar', activeIcon: 'calendar-fill', label: 'Kalender' },
@@ -29,7 +31,7 @@ function onTap(index: number) {
 </script>
 
 <template>
-  <nav aria-label="Onderdelen" class="tab-bar glass">
+  <nav aria-label="Onderdelen" class="tab-bar glass" :style="{ '--tabs': tabs.length }">
     <ul class="relative grid auto-cols-fr grid-flow-col" role="list">
       <!-- One highlight for all tabs, so it can slide from one to the next -->
       <li
@@ -42,7 +44,7 @@ function onTap(index: number) {
         <!-- RouterLink marks the current one with aria-current="page" -->
         <RouterLink :to="{ name: tab.name }" class="tab" @click="onTap(i)">
           <AppIcon :name="i === current ? tab.activeIcon : tab.icon" class="size-6.5" />
-          {{ tab.label }}
+          <span class="max-w-full truncate px-0.5">{{ tab.label }}</span>
         </RouterLink>
       </li>
     </ul>
@@ -53,9 +55,11 @@ function onTap(index: number) {
 .tab-bar {
   position: fixed;
   bottom: var(--tab-bar-bottom);
-  left: 50%;
+  /* Centred by its margins: with left: 50% it could only grow to half the screen */
+  inset-inline: 0;
   z-index: 20;
-  translate: -50% 0;
+  width: fit-content;
+  margin-inline: auto;
   height: var(--tab-bar-height);
   border-radius: 999px;
   padding: 0.25rem;
@@ -65,7 +69,8 @@ function onTap(index: number) {
 .tab {
   position: relative;
   display: flex;
-  width: 6.25rem;
+  /* As wide as fits: on phones, more tabs make each one narrower */
+  width: min(6.25rem, (100vw - 2rem) / var(--tabs));
   height: calc(var(--tab-bar-height) - 0.5rem);
   flex-direction: column;
   align-items: center;

@@ -25,7 +25,7 @@ const SESSION_SECONDS = SESSION_DAYS * 24 * 60 * 60
  * passwords): the token is already 256 random bits, so it can't be guessed, and a fast
  * hash keeps every request cheap.
  */
-function hashToken(token: string): string {
+export function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex')
 }
 

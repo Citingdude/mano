@@ -1,5 +1,5 @@
 import { api } from '@/api/client'
-import type { CalendarEvent, ShiftType } from './types'
+import type { CalendarEvent, ShiftType, Task } from './types'
 
 /** The shape of an export file, and of the calendar data before the backend */
 export interface Persisted {
@@ -7,6 +7,8 @@ export interface Persisted {
   shiftTypes: ShiftType[]
   shifts: Record<string, string>
   events: CalendarEvent[]
+  /** Only in export files, and not in those from before there were tasks */
+  tasks?: Task[]
 }
 
 /**
@@ -17,6 +19,8 @@ export type Change =
   | { kind: 'shift'; date: string; typeId: string | null } // null clears the day
   | { kind: 'event'; event: CalendarEvent }
   | { kind: 'removeEvent'; id: string }
+  | { kind: 'task'; task: Task }
+  | { kind: 'removeTask'; id: string }
   /** `legacy`: the one-time upload of this device's data from before the backend */
   | { kind: 'import'; data: Persisted; legacy?: boolean }
 
@@ -34,6 +38,10 @@ export function keyFor(change: Change): string {
       return `event:${change.event.id}`
     case 'removeEvent':
       return `event:${change.id}`
+    case 'task':
+      return `task:${change.task.id}`
+    case 'removeTask':
+      return `task:${change.id}`
     case 'import':
       // Never replaced: every import is sent
       return `import:${Date.now()}:${Math.random()}`
@@ -62,10 +70,16 @@ function request(change: Change): Promise<{ response: Response }> {
     }
     case 'removeEvent':
       return api.DELETE('/api/events/{id}', { params: { path: { id: change.id } } })
+    case 'task': {
+      const { id, ...fields } = change.task
+      return api.PUT('/api/tasks/{id}', { params: { path: { id } }, body: fields })
+    }
+    case 'removeTask':
+      return api.DELETE('/api/tasks/{id}', { params: { path: { id: change.id } } })
     case 'import': {
       // The server keeps no shift types: those are defined in the app
-      const { shifts, events } = change.data
-      return api.POST('/api/import', { body: { version: 1, shifts, events } })
+      const { shifts, events, tasks } = change.data
+      return api.POST('/api/import', { body: { version: 1, shifts, events, tasks } })
     }
   }
 }

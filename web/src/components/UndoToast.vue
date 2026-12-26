@@ -4,8 +4,8 @@ import { prefersReducedMotion } from '@/lib/swipe'
 import AppIcon from './AppIcon.vue'
 
 /**
- * A banner at the top of the screen, like an iOS notification: offering to undo a
- * deletion, or (without `undo`) just telling something. It leaves by itself after a while;
+ * A banner at the top of the screen, like an iOS notification: offering to undo
+ * something, or (without `undo`) just telling something. It leaves by itself after a while;
  * holding, hovering or focusing it pauses that, and swiping it up dismisses it. The parent
  * mounts it to show it and unmounts it on `dismiss` or `undo`. New text (more of the same
  * kind of change) gives it the full time again.
@@ -15,8 +15,8 @@ const props = withDefaults(
     title: string
     detail: string
     duration?: number
-    /** 'warning': something went wrong, rather than something was deleted */
-    tone?: 'delete' | 'warning'
+    /** What it's about: something deleted, finished, or gone wrong */
+    tone?: 'delete' | 'done' | 'warning'
     /** Whether to offer the "Ongedaan maken" button */
     undo?: boolean
   }>(),
@@ -24,6 +24,12 @@ const props = withDefaults(
 )
 const emit = defineEmits<{ undo: []; dismiss: [] }>()
 const el = ref<HTMLElement>()
+
+const TONES = {
+  delete: { icon: 'trash', style: 'bg-danger/10 text-danger' },
+  done: { icon: 'check', style: 'bg-green-600/12 text-green-700' },
+  warning: { icon: 'exclamation', style: 'bg-amber-500/15 text-amber-700' },
+} as const
 
 let timer: ReturnType<typeof setTimeout> | undefined
 let left = props.duration
@@ -118,10 +124,10 @@ function onUp(e: PointerEvent) {
   >
     <span
       class="grid size-9 shrink-0 place-items-center rounded-full"
-      :class="tone === 'warning' ? 'bg-amber-500/15 text-amber-700' : 'bg-danger/10 text-danger'"
+      :class="TONES[tone].style"
       aria-hidden="true"
     >
-      <AppIcon :name="tone === 'warning' ? 'exclamation' : 'trash'" class="size-[1.125rem]" />
+      <AppIcon :name="TONES[tone].icon" class="size-[1.125rem]" />
     </span>
     <span class="min-w-0 flex-1 leading-tight" :class="!undo && 'py-1 pr-2'">
       <span class="block text-[15px] font-semibold">{{ title }}</span>

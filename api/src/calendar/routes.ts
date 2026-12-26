@@ -12,6 +12,8 @@ import { DateSchema } from '../shared/dates.ts'
 import { AppError, errorResponse } from '../shared/errors.ts'
 import { createRouter } from '../shared/router.ts'
 import { personIds } from '../people/people.ts'
+import { Task, validatedTask } from '../tasks/model.ts'
+import { saveTask } from '../tasks/store.ts'
 import { CalendarEvent, checkShiftTypeId, eventFields, validated } from './model.ts'
 import * as store from './store.ts'
 
@@ -51,11 +53,19 @@ const ImportRequest = z
     version: z.number().int().nonnegative().openapi({ description: 'Must be 1' }),
     shifts: ShiftsByDate,
     events: z.array(CalendarEvent),
+    tasks: z
+      .array(Task)
+      .optional()
+      .openapi({ description: 'Missing in exports from before there were tasks' }),
   })
   .openapi('ImportRequest', { description: 'An export file from the app (the Exporteren menu item)' })
 
 const ImportResult = z
-  .object({ shifts: z.number().int().nonnegative(), events: z.number().int().nonnegative() })
+  .object({
+    shifts: z.number().int().nonnegative(),
+    events: z.number().int().nonnegative(),
+    tasks: z.number().int().nonnegative(),
+  })
   .openapi('ImportResult', { description: 'How much an import stored' })
 
 const DateParam = z.object({
@@ -209,7 +219,7 @@ export const calendarRoutes = createRouter()
       summary: 'Import an export file',
       description:
         "Merges it into the calendar the way the app does: on the same day the file's shift " +
-        'wins, events are combined by id, nothing is deleted. All or nothing: when one item ' +
+        'wins, events and tasks are combined by id, nothing is deleted. All or nothing: when one item ' +
         'is invalid, nothing is stored.',
       request: {
         body: { required: true, content: { 'application/json': { schema: ImportRequest } } },
@@ -231,14 +241,18 @@ export const calendarRoutes = createRouter()
       for (const [, typeId] of shifts) checkShiftTypeId(typeId)
       const people = personIds()
       const events = file.events.map((event) => validated(event, people))
+      const tasks = (file.tasks ?? []).map((task) => validatedTask(task, people))
 
       const userId = c.var.user.id
       transaction(() => {
         for (const [date, typeId] of shifts) store.saveShift(date, typeId, userId)
         for (const event of events) store.saveEvent(event, userId)
+        for (const task of tasks) saveTask(task, userId)
       })
 
-      console.info(`${userId} imported ${shifts.length} shifts and ${events.length} events`)
-      return c.json({ shifts: shifts.length, events: events.length }, 200)
+      console.info(
+        `${userId} imported ${shifts.length} shifts, ${events.length} events and ${tasks.length} tasks`,
+      )
+      return c.json({ shifts: shifts.length, events: events.length, tasks: tasks.length }, 200)
     },
   )

@@ -6,7 +6,7 @@
  */
 defineOptions({ inheritAttrs: false })
 const model = defineModel<string>({ default: '' })
-defineProps<{ type: 'date' | 'time'; placeholder?: string }>()
+defineProps<{ type: 'date' | 'time' | 'datetime-local'; placeholder?: string }>()
 </script>
 
 <template>
@@ -15,8 +15,8 @@ defineProps<{ type: 'date' | 'time'; placeholder?: string }>()
       v-model="model"
       :type="type"
       v-bind="$attrs"
-      class="field min-h-9 w-40 rounded-lg bg-canvas px-3 text-base tabular-nums"
-      :class="{ empty: !model && placeholder }"
+      class="field min-h-9 rounded-lg bg-canvas px-3 text-base tabular-nums"
+      :class="[type === 'datetime-local' ? 'w-56' : 'w-40', { empty: !model && placeholder }]"
     />
     <span
       v-if="!model && placeholder"

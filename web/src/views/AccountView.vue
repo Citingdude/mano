@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
+import NotificationSwitch from '@/components/NotificationSwitch.vue'
 import { MIN_PASSWORD_CHARS, useAuthStore, type ChangePasswordResult } from '@/stores/auth'
 
 const auth = useAuthStore()
+
+/** The part of the app this page was opened from */
+const previous = useRouter().options.history.state.back
+const back = typeof previous === 'string' && !previous.startsWith('/login') ? previous : '/'
 
 const currentPassword = ref('')
 const newPassword = ref('')
@@ -102,12 +107,11 @@ const describedBy = (field: Field, hint?: string) =>
     <div class="mx-auto flex max-w-md flex-col px-4 pb-10">
       <header class="pt-[max(0.5rem,env(safe-area-inset-top))]">
         <RouterLink
-          to="/"
+          :to="back"
           class="glass inline-flex min-h-11 items-center gap-0.5 rounded-full pr-4 pl-2 font-semibold"
-          aria-label="Terug naar de kalender"
         >
           <AppIcon name="chevron-left" class="size-5" />
-          <span aria-hidden="true">Kalender</span>
+          Terug
         </RouterLink>
         <h1 class="mt-3 mb-5 px-1 text-[2.125rem] leading-tight font-bold tracking-tight">
           Account
@@ -131,6 +135,13 @@ const describedBy = (field: Field, hint?: string) =>
               <dd class="truncate text-secondary">{{ auth.user.id }}</dd>
             </div>
           </dl>
+        </section>
+
+        <section aria-labelledby="notifications-title">
+          <h2 id="notifications-title" class="mb-1.5 px-4 text-[13px] text-secondary uppercase">
+            Herinneringen
+          </h2>
+          <NotificationSwitch />
         </section>
 
         <section aria-labelledby="password-title">
@@ -258,46 +269,5 @@ const describedBy = (field: Field, hint?: string) =>
    value (not while still typing), or when an error names it. */
 .row:has(input[aria-invalid='true']) > span {
   color: var(--color-danger);
-}
-
-/* An iOS switch, on a native checkbox */
-.switch {
-  appearance: none;
-  position: relative;
-  flex-shrink: 0;
-  width: 3.1rem;
-  height: 1.9rem;
-  border-radius: 999px;
-  background-color: rgb(120 120 128 / 0.16);
-  cursor: pointer;
-  transition: background-color 0.2s ease-out;
-}
-.switch::after {
-  content: '';
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: calc(1.9rem - 4px);
-  aspect-ratio: 1;
-  border-radius: 999px;
-  background-color: white;
-  box-shadow: 0 2px 6px rgb(0 0 0 / 0.15);
-  transition: translate 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.switch:checked {
-  background-color: #34c759;
-}
-.switch:checked::after {
-  translate: 1.2rem 0;
-}
-.switch:focus-visible {
-  outline: 2px solid black;
-  outline-offset: 2px;
-}
-@media (prefers-reduced-motion: reduce) {
-  .switch,
-  .switch::after {
-    transition: none;
-  }
 }
 </style>

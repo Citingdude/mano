@@ -1,18 +1,27 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import HomeView from '../views/HomeView.vue'
+import CalendarView from '../views/CalendarView.vue'
 import { useAuthStore } from '@/stores/auth'
 
 declare module 'vue-router' {
   interface RouteMeta {
     /** Reachable without logging in. Every other route needs a login. */
     public?: boolean
+    /** A part of the app: shows the tab bar (TabBar) below it */
+    tabs?: boolean
   }
 }
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
-    { path: '/', name: 'home', component: HomeView },
+    { path: '/', name: 'calendar', component: CalendarView, meta: { tabs: true } },
+    // Also opened by reminders: see api/src/tasks/reminders.ts
+    {
+      path: '/taken',
+      name: 'tasks',
+      component: () => import('../views/TasksView.vue'),
+      meta: { tabs: true },
+    },
     { path: '/account', name: 'account', component: () => import('../views/AccountView.vue') },
     {
       path: '/login',

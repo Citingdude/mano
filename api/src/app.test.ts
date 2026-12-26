@@ -187,7 +187,7 @@ describe('calendar', () => {
 
     res = await request('POST', '/api/import', valid)
     assert.equal(res.status, 200)
-    assert.deepEqual(await res.json(), { shifts: 2, events: 1 })
+    assert.deepEqual(await res.json(), { shifts: 2, events: 1, tasks: 0 })
   })
 
   test('returns the calendar, sorted and limited to a range', async () => {

@@ -22,6 +22,15 @@
     0 4px 16px rgb(0 0 0 / 0.08);
 }
 
+/* The floating tab bar (TabBar). On iPhones it reaches a little into the area of the home
+   indicator, like the native one. */
+:root {
+  --tab-bar-height: 3.75rem;
+  --tab-bar-bottom: max(0.625rem, env(safe-area-inset-bottom) - 0.75rem);
+  /* What a page keeps free below its content */
+  --tab-bar-space: calc(var(--tab-bar-height) + var(--tab-bar-bottom) + 0.25rem);
+}
+
 body {
   -webkit-font-smoothing: antialiased;
   color: #000;
@@ -60,8 +69,55 @@ h3 {
   }
 }
 
+@layer components {
+  /* An iOS switch, on a native checkbox */
+  .switch {
+    appearance: none;
+    position: relative;
+    flex-shrink: 0;
+    width: 3.1rem;
+    height: 1.9rem;
+    border-radius: 999px;
+    background-color: rgb(120 120 128 / 0.16);
+    cursor: pointer;
+    transition: background-color 0.2s ease-out;
+  }
+  .switch::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: calc(1.9rem - 4px);
+    aspect-ratio: 1;
+    border-radius: 999px;
+    background-color: white;
+    box-shadow: 0 2px 6px rgb(0 0 0 / 0.15);
+    transition: translate 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .switch:checked {
+    background-color: #34c759;
+  }
+  .switch:checked::after {
+    translate: 1.2rem 0;
+  }
+  .switch:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .switch:focus-visible {
+    outline: 2px solid black;
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .switch,
+    .switch::after {
+      transition: none;
+    }
+  }
+}
+
 /*
- * Opening/closing a day's details (HomeView runs it as a view transition): the grid
+ * Opening/closing a day's details (CalendarView runs it as a view transition): the grid
  * morphs to its new height, the details slide up from below. Global on purpose:
  * ::view-transition-* pseudo-elements can't be targeted from scoped styles.
  */
@@ -79,13 +135,16 @@ h3 {
 .bottom-bar {
   view-transition-name: bottom-bar;
 }
-::view-transition-group(bottom-bar) {
+.tab-bar {
+  view-transition-name: tab-bar;
+}
+::view-transition-group(bottom-bar),
+::view-transition-group(tab-bar) {
   z-index: 1;
   overflow: clip;
 }
-/* Plain bar ⇄ fill bar: no stretching. Both stay at their own size, pinned to the
-   bottom. The new bar shows as is (the fill card plays its own entrance inside it),
-   while the old one fades away underneath. */
+/* The bar for filling in shifts: no stretching. It shows as is when it comes (its card
+   plays its own entrance) and fades away when it goes. */
 ::view-transition-old(bottom-bar),
 ::view-transition-new(bottom-bar) {
   height: 100%;
@@ -111,6 +170,8 @@ h3 {
 }
 /* The rest of the page barely changes: swap it at once instead of crossfading two
    full-screen snapshots (blending them every frame is costly on slower phones) */
+::view-transition-old(tab-bar),
+::view-transition-new(tab-bar),
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;

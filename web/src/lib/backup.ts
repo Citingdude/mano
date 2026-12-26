@@ -1,5 +1,6 @@
 import { dateKey } from './date'
-import { parsePersisted, type Persisted } from '@/stores/calendar'
+import { parsePersisted } from '@/stores/calendar'
+import type { Persisted } from './sync'
 
 /** Shares the data as a JSON file (phone share sheet), or downloads it. */
 export async function exportBackup(data: Persisted) {
@@ -8,7 +9,7 @@ export async function exportBackup(data: Persisted) {
 
   if (navigator.canShare?.({ files: [file] })) {
     try {
-      await navigator.share({ files: [file], title: 'Mano kalender' })
+      await navigator.share({ files: [file], title: 'Mano' })
       return
     } catch (e) {
       if ((e as DOMException).name === 'AbortError') return

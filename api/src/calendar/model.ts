@@ -6,8 +6,7 @@ import { z } from '@hono/zod-openapi'
 
 import { DateSchema, TimeSchema } from '../shared/dates.ts'
 import { AppError } from '../shared/errors.ts'
-
-const MAX_TITLE_CHARS = 200
+import { checkItemId, checkPerson, validatedTitle } from '../shared/items.ts'
 
 /** More skipped days than anyone makes by hand (a weekly plan has 52 a year) */
 const MAX_SKIPPED_DATES = 1000
@@ -55,13 +54,6 @@ export const CalendarEvent = z
 
 export type CalendarEvent = z.infer<typeof CalendarEvent>
 
-/** Ids made by the app: letters, digits, - and _ */
-function checkEventId(id: string) {
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) {
-    throw AppError.badRequest(`not a valid event id: ${id}`)
-  }
-}
-
 /** Shift type ids from the app: lowercase letters, digits and - */
 export function checkShiftTypeId(id: string) {
   if (!/^[a-z0-9-]{1,32}$/.test(id)) {
@@ -106,20 +98,9 @@ function validatedDays(event: CalendarEvent) {
  * `people` are the person ids an event may belong to (from `personIds`).
  */
 export function validated(event: CalendarEvent, people: Set<string>): CalendarEvent {
-  checkEventId(event.id)
-
-  const title = event.title.trim()
-  if (title === '') {
-    throw AppError.badRequest('the title is empty')
-  }
-  // Count characters, not UTF-16 code units, so an emoji counts as one
-  if ([...title].length > MAX_TITLE_CHARS) {
-    throw AppError.badRequest(`the title is longer than ${MAX_TITLE_CHARS} characters`)
-  }
-
-  if (event.personId !== undefined && !people.has(event.personId)) {
-    throw AppError.badRequest(`there is no person ${event.personId}`)
-  }
+  checkItemId(event.id)
+  const title = validatedTitle(event.title)
+  checkPerson(event.personId, people)
   return {
     id: event.id,
     date: event.date,

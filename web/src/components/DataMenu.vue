@@ -5,10 +5,17 @@ import { exportBackup, readBackup } from '@/lib/backup'
 import { polyfillClosedBy } from '@/lib/dialog'
 import { animationsSettled } from '@/lib/motion'
 import { useAuthStore } from '@/stores/auth'
-import { useCalendarStore, type Persisted } from '@/stores/calendar'
+import type { Persisted } from '@/lib/sync'
+import { useCalendarStore } from '@/stores/calendar'
+import { usePushStore } from '@/stores/push'
+import { useSyncStore } from '@/stores/sync'
+import { useTasksStore } from '@/stores/tasks'
 import AppIcon from './AppIcon.vue'
 
-const store = useCalendarStore()
+const calendar = useCalendarStore()
+const tasks = useTasksStore()
+const sync = useSyncStore()
+const push = usePushStore()
 const auth = useAuthStore()
 const router = useRouter()
 const triggerId = useId()
@@ -23,11 +30,11 @@ const dialog = ref<HTMLDialogElement>()
 const open = ref(false)
 
 /** Changes are waiting and the server can't be reached */
-const unsynced = computed(() => store.pendingCount > 0 && !store.online)
+const unsynced = computed(() => sync.pendingCount > 0 && !sync.online)
 const syncStatus = computed(() => {
-  const n = store.pendingCount
+  const n = sync.pendingCount
   if (n === 0) return 'Alles opgeslagen'
-  if (!store.online) return `Offline: ${n} ${n === 1 ? 'wijziging wacht' : 'wijzigingen wachten'}`
+  if (!sync.online) return `Offline: ${n} ${n === 1 ? 'wijziging wacht' : 'wijzigingen wachten'}`
   return 'Bezig met opslaan…'
 })
 /** What the confirm dialog shows: an invalid file, or the data waiting to be merged. */
@@ -87,7 +94,7 @@ function onMenuFocusout(e: FocusEvent) {
 
 async function onExport() {
   menu.value?.hidePopover()
-  await exportBackup(store.snapshot())
+  await exportBackup({ ...calendar.snapshot(), tasks: tasks.tasks })
 }
 
 /**
@@ -109,8 +116,8 @@ async function onAccount() {
 
 // App.vue moves to the login page once the user is gone
 async function onLogout() {
-  await Promise.all([closeMenu(), auth.logout()])
-  store.reset()
+  await Promise.all([closeMenu(), push.forget(), auth.logout()])
+  sync.reset()
 }
 
 function onImportClick() {
@@ -135,7 +142,7 @@ function onDialogClose() {
   if (!d) return
   // '' means dismissed (Esc, tap outside) without choosing
   if (d.returnValue === 'merge' && pending.value && pending.value !== 'invalid') {
-    store.mergeData(pending.value)
+    sync.mergeData(pending.value)
   }
   d.returnValue = ''
   pending.value = null
@@ -253,8 +260,8 @@ function onDialogClose() {
       <template v-else-if="pending">
         <h1 :id="dialogTitleId" class="mb-2 text-lg font-semibold">Samenvoegen?</h1>
         <p class="mb-2 text-secondary">
-          {{ Object.keys(pending.shifts).length }} shifts en {{ pending.events.length }} plannen
-          samenvoegen met je huidige kalender?
+          {{ Object.keys(pending.shifts).length }} shifts, {{ pending.events.length }} plannen en
+          {{ pending.tasks?.length ?? 0 }} taken samenvoegen met wat je nu hebt?
         </p>
         <p class="mb-5 text-sm text-secondary">
           Bij dezelfde dag wint de shift uit het bestand. Er wordt niets verwijderd.

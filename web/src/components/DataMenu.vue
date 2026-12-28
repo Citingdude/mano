@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, useId } from 'vue'
-import { useRouter } from 'vue-router'
+import { onBeforeRouteLeave } from 'vue-router'
 import { exportBackup, readBackup } from '@/lib/backup'
 import { polyfillClosedBy } from '@/lib/dialog'
 import { animationsSettled } from '@/lib/motion'
@@ -10,7 +10,6 @@ import AppIcon from './AppIcon.vue'
 
 const store = useCalendarStore()
 const auth = useAuthStore()
-const router = useRouter()
 const triggerId = useId()
 const menuId = useId()
 const dialogTitleId = useId()
@@ -102,10 +101,8 @@ async function closeMenu() {
   await animationsSettled(m)
 }
 
-async function onAccount() {
-  await closeMenu()
-  void router.push({ name: 'account' })
-}
+// Tapping a tab while the menu is open closes it and leaves the page in one go
+onBeforeRouteLeave(closeMenu)
 
 // App.vue moves to the login page once the user is gone
 async function onLogout() {
@@ -199,18 +196,6 @@ function onDialogClose() {
         >
           Importeren
           <span class="block text-xs text-secondary">Voeg een export samen</span>
-        </button>
-        <hr class="ml-4 border-separator" />
-        <button
-          type="button"
-          :role="hasFocusgroup ? undefined : 'menuitem'"
-          class="block w-full px-4 py-2.5 text-left active:bg-black/5 hover:bg-black/5 focus-visible:bg-black/5"
-          @click="onAccount"
-        >
-          Account
-          <span v-if="auth.user" class="block text-xs text-secondary">
-            Ingelogd als {{ auth.user.name }}
-          </span>
         </button>
         <hr class="ml-4 border-separator" />
         <button

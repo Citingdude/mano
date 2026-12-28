@@ -20,6 +20,14 @@
   box-shadow:
     0 0 0 0.5px rgb(0 0 0 / 0.08),
     0 4px 16px rgb(0 0 0 / 0.08);
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: white;
+  }
+}
+
+:root {
+  /* What TabBar takes up at the bottom, for pages that scroll underneath it */
+  --tab-bar-height: calc(4rem + max(0.75rem, env(safe-area-inset-bottom)));
 }
 
 body {
@@ -40,6 +48,10 @@ dialog::backdrop {
 html,
 body {
   overscroll-behavior: none;
+}
+/* Fields that get focus scroll clear of the floating tab bar */
+html {
+  scroll-padding-bottom: var(--tab-bar-height);
 }
 body {
   -webkit-tap-highlight-color: transparent;
@@ -75,28 +87,34 @@ h3 {
 .week {
   view-transition-class: week;
 }
-/* Its own layer, kept above the details, whose snapshot may reach below the fold */
-.bottom-bar {
-  view-transition-name: bottom-bar;
+/* What sits at the bottom: layers of their own, kept above the details, whose snapshot
+   may reach below the fold. The names go on the glass itself, never on an element around
+   it: a view-transition-name there keeps the glass from blurring the page behind it. */
+.tab-bar {
+  view-transition-name: tab-bar;
+  view-transition-class: bar;
 }
-::view-transition-group(bottom-bar) {
+.tab-bar-action {
+  view-transition-name: tab-bar-action;
+  view-transition-class: bar;
+}
+.fill-bar {
+  view-transition-name: fill-bar;
+  view-transition-class: bar;
+}
+::view-transition-group(.bar) {
   z-index: 1;
-  overflow: clip;
 }
-/* Plain bar ⇄ fill bar: no stretching. Both stay at their own size, pinned to the
-   bottom. The new bar shows as is (the fill card plays its own entrance inside it),
-   while the old one fades away underneath. */
-::view-transition-old(bottom-bar),
-::view-transition-new(bottom-bar) {
-  height: 100%;
-  object-fit: none;
-  object-position: bottom;
+/* Tab bar ⇄ fill bar: the new one shows as is (the fill card plays its own entrance
+   inside it), while the old one fades away. */
+::view-transition-old(.bar),
+::view-transition-new(.bar) {
   mix-blend-mode: normal;
 }
-::view-transition-new(bottom-bar) {
+::view-transition-new(.bar) {
   animation: none;
 }
-::view-transition-old(bottom-bar) {
+::view-transition-old(.bar) {
   animation: bar-out 0.15s ease-in both;
 }
 @keyframes bar-out {

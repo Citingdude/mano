@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
-import { RouterLink } from 'vue-router'
-import AppIcon from '@/components/AppIcon.vue'
+import TabBar from '@/components/TabBar.vue'
 import { MIN_PASSWORD_CHARS, useAuthStore, type ChangePasswordResult } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -98,17 +97,9 @@ const describedBy = (field: Field, hint?: string) =>
 </script>
 
 <template>
-  <div class="min-h-dvh bg-canvas">
-    <div class="mx-auto flex max-w-md flex-col px-4 pb-10">
+  <div class="flex min-h-dvh flex-col bg-canvas">
+    <div class="mx-auto flex w-full max-w-md flex-1 flex-col px-4 pb-6">
       <header class="pt-[max(0.5rem,env(safe-area-inset-top))]">
-        <RouterLink
-          to="/"
-          class="glass inline-flex min-h-11 items-center gap-0.5 rounded-full pr-4 pl-2 font-semibold"
-          aria-label="Terug naar de kalender"
-        >
-          <AppIcon name="chevron-left" class="size-5" />
-          <span aria-hidden="true">Kalender</span>
-        </RouterLink>
         <h1 class="mt-3 mb-5 px-1 text-[2.125rem] leading-tight font-bold tracking-tight">
           Account
         </h1>
@@ -250,6 +241,9 @@ const describedBy = (field: Field, hint?: string) =>
         </section>
       </main>
     </div>
+    <!-- Floats over the page, except on a low screen (Android with the keyboard open),
+         where it would cover the fields: there it waits at the end of the page -->
+    <TabBar class="bottom-0 z-10 [@media(height>=30rem)]:sticky" />
   </div>
 </template>
 

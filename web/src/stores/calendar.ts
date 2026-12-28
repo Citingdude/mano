@@ -19,27 +19,32 @@ const OUTBOX_KEY = 'mano:outbox'
 /** The people plans can be for, as last loaded, so the app opens offline */
 const PEOPLE_KEY = 'mano:people'
 
-/** The shift types, in the order they're offered. Ids are stored per day: never change one. */
+/**
+ * The shift types, in the order they're offered. Ids are stored per day: never change one.
+ *
+ * Colours go by meaning: early to night runs from sunrise yellow via daytime blue and sunset
+ * orange to indigo, paperwork is grey, time off is green, a holiday pink and being ill red.
+ */
 const DEFAULT_SHIFT_TYPES: ShiftType[] = [
   {
     id: 'pca',
     code: 'PCA',
     label: 'Profycapacitatie',
     hours: '9u – 17u06',
-    bg: '#ddd6fe',
-    fg: '#5b21b6',
+    bg: '#e9d5ff',
+    fg: '#6b21a8',
   },
-  { id: 'p9', code: 'P9', label: 'Papierwerk', hours: '9u – 17u06', bg: '#e2e8f0', fg: '#334155' },
-  { id: 'p8', code: 'P8', label: 'Papierwerk', hours: '8u – 16u06', bg: '#d6d3d1', fg: '#44403c' },
-  { id: 'nacht', code: 'N', label: 'Nacht', hours: '21u – 7u', bg: '#a5b4fc', fg: '#312e81' },
+  { id: 'p9', code: 'P9', label: 'Papierwerk', hours: '9u – 17u06', bg: '#c3c9d3', fg: '#1f2937' },
+  { id: 'p8', code: 'P8', label: 'Papierwerk', hours: '8u – 16u06', bg: '#e5e7eb', fg: '#374151' },
+  { id: 'nacht', code: 'N', label: 'Nacht', hours: '21u – 7u', bg: '#a5a3f5', fg: '#1e1b4b' },
   { id: 'd8', code: 'D8', label: 'Dag', hours: 'om 8u', bg: '#bae6fd', fg: '#075985' },
-  { id: 'd9', code: 'D9', label: 'Dag', hours: 'om 9u', bg: '#bfdbfe', fg: '#1e40af' },
-  { id: 'vroege', code: 'VR', label: 'Vroege', bg: '#fde68a', fg: '#92400e' },
-  { id: 'late', code: 'L', label: 'Late', bg: '#99f6e4', fg: '#115e59' },
-  { id: 'verlof', code: 'V', label: 'Verlof', bg: '#fecaca', fg: '#991b1b' },
+  { id: 'd9', code: 'D9', label: 'Dag', hours: 'om 9u', bg: '#7cc4fa', fg: '#0c4a6e' },
+  { id: 'vroege', code: 'VR', label: 'Vroege', bg: '#fde047', fg: '#713f12' },
+  { id: 'late', code: 'L', label: 'Late', bg: '#fdba74', fg: '#7c2d12' },
+  { id: 'verlof', code: 'V', label: 'Verlof', bg: '#86efac', fg: '#14532d' },
   { id: 'compensatie', code: 'C', label: 'Compensatie', bg: '#d9f99d', fg: '#3f6212' },
-  { id: 'ziek', code: 'Z', label: 'Ziek', bg: '#fed7aa', fg: '#9a3412' },
-  { id: 'feestdag', code: 'F', label: 'Feestdag', bg: '#f5d0fe', fg: '#86198f' },
+  { id: 'ziek', code: 'Z', label: 'Ziek', bg: '#fca5a5', fg: '#7f1d1d' },
+  { id: 'feestdag', code: 'F', label: 'Feestdag', bg: '#f9a8d4', fg: '#831843' },
 ]
 
 /**

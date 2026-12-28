@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useId, watch } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 import { useCalendarStore } from '@/stores/calendar'
 import { formatDays } from '@/lib/date'
 import {
@@ -12,6 +12,7 @@ import {
   type Repeat,
 } from '@/lib/recurrence'
 import type { CalendarEvent } from '@/lib/types'
+import AppIcon from './AppIcon.vue'
 import BottomSheet from './BottomSheet.vue'
 import DateTimeInput from './DateTimeInput.vue'
 import PersonPicker from './PersonPicker.vue'
@@ -67,6 +68,19 @@ watch(scope, () => {
   startDate.value = onlyThis.value || !opened ? start : opened.date
   length.value = openedLength
 })
+
+/**
+ * The dates and the repeat stay behind a row, so a plain plan on the tapped day is quick to
+ * add. A plan that already uses them shows them straight away.
+ */
+const showDays = ref(repeats || openedLength > 0)
+const daysGroup = ref<HTMLElement>()
+async function openDays() {
+  showDays.value = true
+  await nextTick()
+  // The row that had focus is gone: go on from the fields that replace it
+  daysGroup.value?.focus()
+}
 
 /** Follows the date fields; the end only counts once it's a valid one */
 const dayLabel = computed(() =>
@@ -155,29 +169,50 @@ function remove() {
           placeholder="Bv. Quiz, Film, Etentje…"
         />
         <label class="ml-4 flex min-h-12 items-center border-t border-separator pr-2">
-          <span class="flex-1">Begint</span>
-          <DateTimeInput v-model="startDate" type="date" required />
-        </label>
-        <label class="ml-4 flex min-h-12 items-center border-t border-separator pr-2">
-          <span class="flex-1">Eindigt</span>
-          <DateTimeInput
-            v-model="endDate"
-            type="date"
-            required
-            :min="startDate"
-            :aria-invalid="!!tooLong || undefined"
-            :aria-describedby="tooLong ? errorId : undefined"
-          />
-        </label>
-        <label class="ml-4 flex min-h-12 items-center border-t border-separator pr-2">
           <span class="flex-1">Tijd</span>
           <DateTimeInput v-model="time" type="time" placeholder="Hele dag" />
         </label>
       </div>
 
-      <div v-if="!onlyThis">
+      <button
+        v-if="!showDays"
+        type="button"
+        class="flex min-h-12 items-center gap-2 rounded-xl bg-white pr-3 pl-4 text-left active:bg-gray-100"
+        @click="openDays"
+      >
+        <span class="flex-1">{{
+          existing ? 'Datum of herhaling wijzigen' : 'Meerdere dagen of herhalen'
+        }}</span>
+        <AppIcon name="chevron-right" class="size-4 shrink-0 text-secondary" />
+      </button>
+      <div
+        v-else
+        ref="daysGroup"
+        role="group"
+        aria-label="Datum en herhaling"
+        tabindex="-1"
+        class="outline-none"
+      >
         <div class="overflow-hidden rounded-xl bg-white">
           <label class="ml-4 flex min-h-12 items-center pr-2">
+            <span class="flex-1">Begint</span>
+            <DateTimeInput v-model="startDate" type="date" required />
+          </label>
+          <label class="ml-4 flex min-h-12 items-center border-t border-separator pr-2">
+            <span class="flex-1">Eindigt</span>
+            <DateTimeInput
+              v-model="endDate"
+              type="date"
+              required
+              :min="startDate"
+              :aria-invalid="!!tooLong || undefined"
+              :aria-describedby="tooLong ? errorId : undefined"
+            />
+          </label>
+          <label
+            v-if="!onlyThis"
+            class="ml-4 flex min-h-12 items-center border-t border-separator pr-2"
+          >
             <span class="flex-1">Herhaalt</span>
             <select v-model="repeat" class="min-h-9 w-40 rounded-lg bg-canvas px-2 text-base">
               <option value="">Nooit</option>
@@ -187,7 +222,7 @@ function remove() {
             </select>
           </label>
           <label
-            v-if="repeat"
+            v-if="!onlyThis && repeat"
             class="ml-4 flex min-h-12 items-center border-t border-separator pr-2"
           >
             <span class="flex-1">Tot en met</span>

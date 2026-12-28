@@ -2,6 +2,8 @@
 import { computed, useId } from 'vue'
 import { useCalendarStore } from '@/stores/calendar'
 import { TOGETHER } from '@/lib/people'
+import { formatDays } from '@/lib/date'
+import { addDays, REPEAT_LABELS } from '@/lib/recurrence'
 import { shiftName } from '@/lib/shifts'
 import PersonAvatar from './PersonAvatar.vue'
 import AppIcon from './AppIcon.vue'
@@ -27,7 +29,17 @@ const label = computed(() =>
 )
 const shift = computed(() => store.shiftTypeFor(props.date))
 const events = computed(() =>
-  store.eventsOn(props.date).map((e) => ({ ...e, person: store.personById(e.personId) })),
+  store.eventsOn(props.date).map((e) => ({
+    ...e,
+    person: store.personById(e.personId),
+    /** What else there is to know: on which days, and how often it comes back */
+    days: [
+      e.dayCount > 1 && formatDays(e.start, addDays(e.start, e.dayCount - 1)),
+      e.repeat && REPEAT_LABELS[e.repeat],
+    ]
+      .filter(Boolean)
+      .join(' · '),
+  })),
 )
 </script>
 
@@ -86,12 +98,18 @@ const events = computed(() =>
             <span class="flex items-center gap-1.5 text-sm text-secondary">
               <PersonAvatar :person="e.person ?? TOGETHER" class="size-4 text-[9px]" />
               {{ (e.person ?? TOGETHER).name }}
+              <span v-if="e.days" class="min-w-0 truncate">· {{ e.days }}</span>
             </span>
           </span>
-          <time v-if="e.time" class="self-center text-sm text-secondary tabular-nums">{{
-            e.time
-          }}</time>
-          <span v-else class="self-center text-sm text-secondary">hele dag</span>
+          <!-- The time is when it starts: only on its first day -->
+          <time
+            v-if="e.time && e.dayNumber === 1"
+            class="self-center text-sm text-secondary tabular-nums"
+            >{{ e.time }}</time
+          >
+          <span v-else-if="e.dayCount === 1" class="self-center text-sm text-secondary"
+            >hele dag</span
+          >
         </button>
       </li>
     </ul>

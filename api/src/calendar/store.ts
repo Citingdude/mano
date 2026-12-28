@@ -26,25 +26,45 @@ type EventRow = {
   title: string
   time: string | null
   person_id: string | null
+  end_date: string | null
+  repeat: CalendarEvent['repeat'] | null
+  repeat_until: string | null
+  skipped_dates: string | null
 }
 
-/** The events from `from` to `to`, sorted by date, then time (untimed first) */
+/**
+ * The last day an event can be on: NULL when it repeats forever. The last time it repeats
+ * may start on `repeat_until` and still last several days.
+ */
+const LAST_DAY = `CASE
+  WHEN repeat IS NULL THEN coalesce(end_date, date)
+  ELSE date(repeat_until, (julianday(coalesce(end_date, date)) - julianday(date)) || ' days')
+END`
+
+/** The events that can be on a day from `from` to `to`, sorted by date, then time (untimed first) */
 export function eventsBetween(from?: string, to?: string): CalendarEvent[] {
   const rows = db()
     .prepare(
-      `SELECT id, date, title, time, person_id FROM events
-       WHERE (?1 IS NULL OR date >= ?1) AND (?2 IS NULL OR date <= ?2)
+      `SELECT id, date, title, time, person_id, end_date, repeat, repeat_until, skipped_dates
+       FROM events
+       WHERE (?1 IS NULL OR coalesce(${LAST_DAY}, ?1) >= ?1) AND (?2 IS NULL OR date <= ?2)
        ORDER BY date, coalesce(time, ''), created_at`,
     )
     .all(from ?? null, to ?? null) as EventRow[]
 
-  // NULL columns become missing fields, matching the app's optional `time?` and `personId?`
+  // NULL columns become missing fields, matching the app's optional ones
   return rows.map((row) => ({
     id: row.id,
     date: row.date,
     title: row.title,
     ...(row.time !== null && { time: row.time }),
     ...(row.person_id !== null && { personId: row.person_id }),
+    ...(row.end_date !== null && { endDate: row.end_date }),
+    ...(row.repeat !== null && { repeat: row.repeat }),
+    ...(row.repeat_until !== null && { repeatUntil: row.repeat_until }),
+    ...(row.skipped_dates !== null && {
+      skippedDates: JSON.parse(row.skipped_dates) as string[],
+    }),
   }))
 }
 
@@ -61,13 +81,18 @@ export function saveEvent(event: CalendarEvent, userId: string) {
   db()
     .prepare(
       `INSERT INTO events
-           (id, date, title, time, person_id, created_at, created_by, updated_at, updated_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           (id, date, title, time, person_id, end_date, repeat, repeat_until, skipped_dates,
+            created_at, created_by, updated_at, updated_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET
            date = excluded.date,
            title = excluded.title,
            time = excluded.time,
            person_id = excluded.person_id,
+           end_date = excluded.end_date,
+           repeat = excluded.repeat,
+           repeat_until = excluded.repeat_until,
+           skipped_dates = excluded.skipped_dates,
            updated_at = excluded.updated_at,
            updated_by = excluded.updated_by`,
     )
@@ -77,6 +102,10 @@ export function saveEvent(event: CalendarEvent, userId: string) {
       event.title,
       event.time ?? null,
       event.personId ?? null,
+      event.endDate ?? null,
+      event.repeat ?? null,
+      event.repeatUntil ?? null,
+      event.skippedDates ? JSON.stringify(event.skippedDates) : null,
       time,
       userId,
       time,

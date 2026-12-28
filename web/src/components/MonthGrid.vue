@@ -60,7 +60,9 @@ const baseDays = computed(() => {
       shift && shiftName(shift),
       ...events.map(
         (e) =>
-          [e.time, e.title].filter(Boolean).join(' ') + (e.person ? ` (${e.person.name})` : ''),
+          [e.dayNumber === 1 && e.time, e.title].filter(Boolean).join(' ') +
+          (e.dayCount > 1 ? `, dag ${e.dayNumber} van ${e.dayCount}` : '') +
+          (e.person ? ` (${e.person.name})` : ''),
       ),
     ]
       .filter(Boolean)
@@ -213,7 +215,7 @@ watch(
         :style="{ viewTransitionName: morph ? `week-${week[0]!.key}` : undefined }"
       >
         <button
-          v-for="d in week"
+          v-for="(d, weekday) in week"
           :key="d.key"
           :data-date="d.key"
           type="button"
@@ -245,19 +247,31 @@ watch(
             >
           </span>
 
-          <!-- Titles for a glance at the month, tinted with whose plan it is (grey: together) -->
+          <!-- Titles for a glance at the month, tinted with whose plan it is (grey: together).
+               One of several days is a bar through them, named once a week. -->
           <span
             v-for="e in d.shown"
             :key="e.id"
             class="event pill mt-0.5"
+            :class="
+              e.dayCount > 1 && [
+                'bar',
+                e.dayNumber > 1 && 'from-before',
+                e.dayNumber < e.dayCount && 'goes-on',
+              ]
+            "
             :style="{
               '--person': (e.person ?? TOGETHER).color,
             }"
           >
-            <span v-if="e.time" class="mr-1 tabular-nums opacity-70 max-sm:hidden">{{
-              e.time
+            <span
+              v-if="e.time && e.dayNumber === 1"
+              class="mr-1 tabular-nums opacity-70 max-sm:hidden"
+              >{{ e.time }}</span
+            >
+            <span class="min-w-0 overflow-hidden">{{
+              e.dayNumber === 1 || weekday === 0 ? e.title : '\u00a0'
             }}</span>
-            <span class="min-w-0 overflow-hidden">{{ e.title }}</span>
           </span>
           <span
             v-if="d.more"
@@ -341,6 +355,23 @@ watch(
   color: var(--color-gray-900);
   font-weight: 500;
   line-height: 1.35;
+}
+/* Several days: a filled bar, running to the cell's edge (which clips it) where it goes on */
+.bar {
+  border-radius: 0.1875rem;
+  background-color: color-mix(in srgb, var(--person) 24%, white);
+  mask-image: none;
+}
+.bar.from-before {
+  margin-left: -0.25rem;
+  border-left-color: transparent;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.bar.goes-on {
+  margin-right: -0.25rem;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
 }
 @media (width >= 40rem) {
   .pill {

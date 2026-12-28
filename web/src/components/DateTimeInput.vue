@@ -1,42 +1,42 @@
 <script setup lang="ts">
 /**
- * Native time input with a visible placeholder. type="time" ignores the
+ * Native date or time input with a visible placeholder. They ignore the
  * placeholder attribute (iOS shows an empty box, desktop shows --:--), so an
  * overlay stands in while the field is empty and not being edited.
  */
 defineOptions({ inheritAttrs: false })
 const model = defineModel<string>({ default: '' })
-defineProps<{ placeholder?: string }>()
+defineProps<{ type: 'date' | 'time'; placeholder?: string }>()
 </script>
 
 <template>
   <span class="relative inline-grid">
     <input
       v-model="model"
-      type="time"
+      :type="type"
       v-bind="$attrs"
-      class="time min-h-9 w-34 rounded-lg bg-canvas px-3 text-base tabular-nums"
-      :class="{ empty: !model }"
+      class="field min-h-9 w-40 rounded-lg bg-canvas px-3 text-base tabular-nums"
+      :class="{ empty: !model && placeholder }"
     />
     <span
-      v-if="!model"
+      v-if="!model && placeholder"
       class="placeholder pointer-events-none absolute inset-y-0 left-3 flex items-center text-base text-gray-500"
       aria-hidden="true"
     >
-      {{ placeholder ?? 'Tijd' }}
+      {{ placeholder }}
     </span>
   </span>
 </template>
 
 <style scoped>
 /* Hide the browser's empty --:-- while the placeholder shows */
-.time.empty:not(:focus) {
+.field.empty:not(:focus) {
   color: transparent;
 }
-.time.empty:not(:focus)::-webkit-datetime-edit {
+.field.empty:not(:focus)::-webkit-datetime-edit {
   color: transparent;
 }
-.time:focus + .placeholder {
+.field:focus + .placeholder {
   display: none;
 }
 </style>

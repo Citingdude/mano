@@ -23,7 +23,7 @@ Vite sends `/api` requests to the API server. The API docs are at
 http://localhost:3000/api/docs.
 
 - `pnpm build`: production build of the frontend, and a type check of the API
-- `pnpm test`: the API tests
+- `pnpm test`: the API tests, and those of the app's date logic
 - `pnpm lint`: checks the frontend code
 - `pnpm generate:types`: after changing the API, regenerates `api/openapi.json` and the
   TypeScript types in `web/src/api/schema.d.ts`

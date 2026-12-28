@@ -135,6 +135,9 @@
           "date": {
             "$ref": "#/components/schemas/Date"
           },
+          "endDate": {
+            "$ref": "#/components/schemas/Date"
+          },
           "title": {
             "type": "string"
           },
@@ -144,6 +147,26 @@
           "personId": {
             "type": "string",
             "description": "Whose plan it is; none means a shared plan"
+          },
+          "repeat": {
+            "type": "string",
+            "enum": [
+              "weekly",
+              "biweekly",
+              "monthly",
+              "yearly"
+            ],
+            "description": "How often it comes back; none means once. In a month without that day (the 31st), it's on the last day."
+          },
+          "repeatUntil": {
+            "$ref": "#/components/schemas/Date"
+          },
+          "skippedDates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Date"
+            },
+            "description": "First days of the times a repeating plan is left out"
           }
         },
         "required": [
@@ -151,7 +174,7 @@
           "date",
           "title"
         ],
-        "description": "A plan on a day"
+        "description": "A plan: on one day or several, once or repeating"
       },
       "Date": {
         "type": "string",
@@ -199,6 +222,9 @@
           "date": {
             "$ref": "#/components/schemas/Date"
           },
+          "endDate": {
+            "$ref": "#/components/schemas/Date"
+          },
           "title": {
             "type": "string"
           },
@@ -206,7 +232,28 @@
             "$ref": "#/components/schemas/Time"
           },
           "personId": {
-            "type": "string"
+            "type": "string",
+            "description": "Whose plan it is; none means a shared plan"
+          },
+          "repeat": {
+            "type": "string",
+            "enum": [
+              "weekly",
+              "biweekly",
+              "monthly",
+              "yearly"
+            ],
+            "description": "How often it comes back; none means once. In a month without that day (the 31st), it's on the last day."
+          },
+          "repeatUntil": {
+            "$ref": "#/components/schemas/Date"
+          },
+          "skippedDates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Date"
+            },
+            "description": "First days of the times a repeating plan is left out"
           }
         },
         "required": [
@@ -477,7 +524,7 @@
         ],
         "operationId": "get_calendar",
         "summary": "Get the calendar",
-        "description": "Shifts and events, optionally limited to a range of dates.",
+        "description": "Shifts and events, optionally limited to a range of dates. A repeating event comes once, with its first date, when the range is anywhere between its start and end.",
         "parameters": [
           {
             "schema": {

@@ -110,7 +110,7 @@ export interface paths {
         };
         /**
          * Get the calendar
-         * @description Shifts and events, optionally limited to a range of dates.
+         * @description Shifts and events, optionally limited to a range of dates. A repeating event comes once, with its first date, when the range is anywhere between its start and end.
          */
         get: operations["get_calendar"];
         put?: never;
@@ -251,15 +251,24 @@ export interface components {
             /** @description Sorted by date, then time (untimed first) */
             events: components["schemas"]["CalendarEvent"][];
         };
-        /** @description A plan on a day */
+        /** @description A plan: on one day or several, once or repeating */
         CalendarEvent: {
             /** @description Made by the app, e.g. "mbx3k2a9f1" */
             id: string;
             date: components["schemas"]["Date"];
+            endDate?: components["schemas"]["Date"];
             title: string;
             time?: components["schemas"]["Time"];
             /** @description Whose plan it is; none means a shared plan */
             personId?: string;
+            /**
+             * @description How often it comes back; none means once. In a month without that day (the 31st), it's on the last day.
+             * @enum {string}
+             */
+            repeat?: "weekly" | "biweekly" | "monthly" | "yearly";
+            repeatUntil?: components["schemas"]["Date"];
+            /** @description First days of the times a repeating plan is left out */
+            skippedDates?: components["schemas"]["Date"][];
         };
         /**
          * Format: date
@@ -284,9 +293,19 @@ export interface components {
         /** @description An event's fields; the id is in the URL */
         EventInput: {
             date: components["schemas"]["Date"];
+            endDate?: components["schemas"]["Date"];
             title: string;
             time?: components["schemas"]["Time"];
+            /** @description Whose plan it is; none means a shared plan */
             personId?: string;
+            /**
+             * @description How often it comes back; none means once. In a month without that day (the 31st), it's on the last day.
+             * @enum {string}
+             */
+            repeat?: "weekly" | "biweekly" | "monthly" | "yearly";
+            repeatUntil?: components["schemas"]["Date"];
+            /** @description First days of the times a repeating plan is left out */
+            skippedDates?: components["schemas"]["Date"][];
         };
         /** @description How much an import stored */
         ImportResult: {

@@ -8,11 +8,11 @@ import { createRoute, z } from '@hono/zod-openapi'
 
 import { requireUser } from '../auth/middleware.ts'
 import { transaction } from '../shared/db.ts'
-import { DateSchema, TimeSchema } from '../shared/dates.ts'
+import { DateSchema } from '../shared/dates.ts'
 import { AppError, errorResponse } from '../shared/errors.ts'
 import { createRouter } from '../shared/router.ts'
 import { personIds } from '../people/people.ts'
-import { CalendarEvent, checkShiftTypeId, validated } from './model.ts'
+import { CalendarEvent, checkShiftTypeId, eventFields, validated } from './model.ts'
 import * as store from './store.ts'
 
 // ---- Request and response bodies ----
@@ -22,12 +22,7 @@ const ShiftsByDate = z
   .openapi({ description: 'Date → shift type id' })
 
 const EventInput = z
-  .object({
-    date: DateSchema,
-    title: z.string(),
-    time: TimeSchema.optional(),
-    personId: z.string().optional(),
-  })
+  .object(eventFields)
   .openapi('EventInput', { description: "An event's fields; the id is in the URL" })
 
 const CalendarData = z
@@ -105,7 +100,9 @@ export const calendarRoutes = createRouter()
       path: '/calendar',
       operationId: 'get_calendar',
       summary: 'Get the calendar',
-      description: 'Shifts and events, optionally limited to a range of dates.',
+      description:
+        'Shifts and events, optionally limited to a range of dates. A repeating event comes ' +
+        'once, with its first date, when the range is anywhere between its start and end.',
       request: { query: CalendarQuery },
       responses: { 200: json(CalendarData, 'The calendar'), 401: notLoggedIn },
     }),

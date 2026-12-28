@@ -8,6 +8,7 @@ defineProps<{
     | 'ellipsis'
     | 'xmark'
     | 'calendar'
+    | 'person'
     | 'swatch'
     | 'trash'
     | 'exclamation'
@@ -37,6 +38,10 @@ defineProps<{
     <g v-else-if="name === 'calendar'">
       <rect x="3.5" y="5" width="17" height="15" rx="3" />
       <path d="M3.5 10h17M8 3v4M16 3v4" />
+    </g>
+    <g v-else-if="name === 'person'">
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4.5 20.5a7.5 7.5 0 0 1 15 0" />
     </g>
     <g v-else-if="name === 'trash'">
       <path d="M4 7h16M10 3.5h4M6 7l1 12a2 2 0 0 0 2 1.8h6a2 2 0 0 0 2-1.8L18 7M10 11v6M14 11v6" />

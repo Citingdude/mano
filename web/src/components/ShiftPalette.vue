@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useCalendarStore } from '@/stores/calendar'
 import { shiftName } from '@/lib/shifts'
 import { prefersReducedMotion } from '@/lib/swipe'
 
 /**
- * Quick fill: an explicit mode. Outside it, tapping a day only selects it. Inside it, the
- * bar turns dark and says what a tap will do, until "Klaar".
+ * Quick fill: an explicit mode. Outside it, tapping a day only selects it. Inside it, this
+ * replaces the tab bar and says what a tap will do, until "Klaar".
  */
-const active = defineModel<boolean>('active', { required: true })
+const emit = defineEmits<{ done: [] }>()
 /** Selected stamp: a shift type id, 'clear', or null (none chosen yet) */
 const stamp = defineModel<string | null>('stamp', { required: true })
 /** Bumped when a day was tapped without a stamp, to draw attention to the hint */
@@ -18,16 +18,9 @@ const store = useCalendarStore()
 const current = computed(() => store.shiftTypes.find((t) => t.id === stamp.value))
 
 function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && !e.defaultPrevented) active.value = false
+  if (e.key === 'Escape' && !e.defaultPrevented) emit('done')
 }
-watch(
-  active,
-  (on) => {
-    if (on) window.addEventListener('keydown', onKeydown)
-    else window.removeEventListener('keydown', onKeydown)
-  },
-  { immediate: true },
-)
+onMounted(() => window.addEventListener('keydown', onKeydown))
 onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
 /** A chosen chip that sits half off-screen scrolls fully into view */
@@ -44,30 +37,7 @@ watch(stamp, async (id) => {
 </script>
 
 <template>
-  <!-- Plain bar: two floating pills, like the iOS Calendar toolbar. The left one comes from the parent. -->
-  <div
-    v-if="!active"
-    class="flex items-center justify-between gap-2 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4"
-  >
-    <slot />
-    <button
-      type="button"
-      class="glass flex min-h-11 items-center gap-2 rounded-full pr-5 pl-3.5 font-semibold"
-      @click="active = true"
-    >
-      <span class="grid grid-cols-2 gap-0.5" aria-hidden="true">
-        <span
-          v-for="t in store.shiftTypes.slice(0, 4)"
-          :key="t.id"
-          class="size-2 rounded-[3px]"
-          :style="{ backgroundColor: t.fg }"
-        />
-      </span>
-      Shifts invullen
-    </button>
-  </div>
-
-  <div v-else class="px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+  <div class="px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
     <div
       class="panel glass rounded-[1.75rem] px-3 pt-2.5 pb-2"
       role="group"
@@ -90,7 +60,7 @@ watch(stamp, async (id) => {
         <button
           type="button"
           class="min-h-9 shrink-0 rounded-full bg-black px-4 text-sm font-semibold text-white"
-          @click="active = false"
+          @click="emit('done')"
         >
           Klaar
         </button>
@@ -206,7 +176,7 @@ watch(stamp, async (id) => {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  /* Opening: the card rises out of the "Shifts invullen" pill (bottom right), then
+  /* Opening: the card rises out of the round "Shifts invullen" button (bottom right), then
      the tiles cascade in from the right, the way the row scrolls */
   .panel {
     transform-origin: 85% 100%;

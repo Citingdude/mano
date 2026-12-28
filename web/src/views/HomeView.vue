@@ -8,7 +8,9 @@ import ShiftSheet from '@/components/ShiftSheet.vue'
 import type { CalendarEvent } from '@/lib/types'
 import DataMenu from '@/components/DataMenu.vue'
 import AppIcon from '@/components/AppIcon.vue'
+import TabBar from '@/components/TabBar.vue'
 import UndoToast from '@/components/UndoToast.vue'
+import { month, selected } from '@/lib/calendarView'
 import { dateKey } from '@/lib/date'
 import { shiftName } from '@/lib/shifts'
 import { today } from '@/lib/today'
@@ -19,9 +21,6 @@ import { useCalendarStore } from '@/stores/calendar'
 const store = useCalendarStore()
 /** Today as a date; follows `today`, which changes at midnight */
 const now = computed(() => new Date(`${today.value}T00:00:00`))
-const month = ref(new Date(now.value.getFullYear(), now.value.getMonth(), 1))
-/** The day whose agenda shows below the grid; none by default, so the month fills the screen */
-const selected = ref<string | null>(null)
 /** Wide screens show the day's details beside the month, which then always fills the height */
 const wide = useMediaQuery(WIDE)
 
@@ -227,12 +226,14 @@ function onSelect(date: string) {
  * transition, so the grid morphs to its new height while the day details slide
  * in or out. A month change applies at once: the grid has its own slide for that.
  */
-const layout = reactive({ selected: null as string | null, filling: false })
+const layout = reactive({ selected: selected.value, filling: false })
 /** Whether the day cells morph on their own; only while the grid changes height */
 const morph = ref(false)
 let morphRun = 0
 /** Whether the grid fills the height: no details below it (wide screens: never below it) */
 const expanded = (fill: boolean, sel: string | null) => wide.value || fill || !sel
+/** The day's details scroll underneath the tab bar; a month filling the height stops above it */
+const underBar = computed(() => !expanded(layout.filling, layout.selected))
 
 watch([selected, filling, month], ([sel, fill, m], [prevSel, , prevMonth]) => {
   // Closing from inside the details (✕, Esc) would drop focus: hand it to the day
@@ -271,10 +272,10 @@ watch(filling, (on) => {
 </script>
 
 <template>
-  <div class="mx-auto flex h-dvh max-w-3xl flex-col bg-white lg:max-w-6xl">
+  <div class="relative mx-auto flex h-dvh max-w-3xl flex-col bg-white lg:max-w-6xl">
     <header class="px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 sm:px-4">
       <!-- Month in the middle, the pills either side: one row, so the grid gets the height -->
-      <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+      <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2 max-[22rem]:gap-1">
         <div class="glass flex items-center justify-self-start rounded-full p-0.5">
           <button
             type="button"
@@ -283,6 +284,40 @@ watch(filling, (on) => {
             @click="shift(-1)"
           >
             <AppIcon name="chevron-left" class="size-5" />
+          </button>
+          <!-- Back to today. Phones have no room for the word: a calendar page with today's
+               number instead. Dimmed, not hidden, when already there: the arrows stay put. -->
+          <button
+            type="button"
+            class="grid h-10 min-w-10 place-items-center rounded-full text-sm font-semibold transition-[opacity,scale] active:bg-black/5 aria-disabled:opacity-35 sm:px-2"
+            aria-label="Vandaag"
+            :aria-disabled="atToday || undefined"
+            @click="goToday"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              class="size-6 sm:hidden"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <rect x="3" y="4" width="18" height="17" rx="4" />
+              <path d="M3.5 8.5h17" />
+              <text
+                x="12"
+                y="18"
+                text-anchor="middle"
+                font-size="9"
+                font-weight="700"
+                fill="currentColor"
+                stroke="none"
+              >
+                {{ now.getDate() }}
+              </text>
+            </svg>
+            <span class="max-sm:hidden">Vandaag</span>
           </button>
           <button
             type="button"
@@ -293,11 +328,17 @@ watch(filling, (on) => {
             <AppIcon name="chevron-right" class="size-5" />
           </button>
         </div>
-        <h1 class="text-center text-lg leading-tight font-bold tracking-tight" aria-live="polite">
+        <h1
+          class="text-center text-lg max-[22rem]:text-[15px] leading-tight font-bold tracking-tight"
+          aria-live="polite"
+        >
           <span class="capitalize">{{ monthName }}</span>
-          <span v-if="!isThisYear" class="ml-1 font-semibold text-secondary">{{
-            month.getFullYear()
-          }}</span>
+          <!-- Phones: the year on its own line, so long months fit beside the pills -->
+          <span
+            v-if="!isThisYear"
+            class="font-semibold text-secondary max-sm:block max-sm:text-xs sm:ml-1"
+            >{{ month.getFullYear() }}</span
+          >
         </h1>
         <div class="glass flex items-center justify-self-end rounded-full p-0.5">
           <button
@@ -316,6 +357,7 @@ watch(filling, (on) => {
     <!-- Phones and tablets: the day's details below the month. Wide screens: beside it. -->
     <main
       class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain sm:px-2 lg:flex-row lg:gap-6 lg:overflow-hidden lg:px-4"
+      :class="underBar && 'scroll-pb-(--tab-bar-height) pb-(--tab-bar-height)'"
     >
       <MonthGrid
         class="lg:min-w-0"
@@ -349,18 +391,35 @@ watch(filling, (on) => {
       </aside>
     </main>
 
-    <ShiftPalette class="bottom-bar" v-model:active="filling" v-model:stamp="stamp" :nudge="nudge">
-      <button
-        type="button"
-        class="glass min-h-11 rounded-full px-5 font-semibold transition-opacity"
-        :class="atToday && 'pointer-events-none opacity-0'"
-        :tabindex="atToday ? -1 : undefined"
-        :aria-hidden="atToday || undefined"
-        @click="goToday"
-      >
-        Vandaag
-      </button>
-    </ShiftPalette>
+    <!-- Filling in shifts takes over the bottom bar, like editing does on iOS -->
+    <div :class="underBar && 'pointer-events-none absolute inset-x-0 bottom-0 z-10'">
+      <ShiftPalette
+        class="fill-bar"
+        v-if="layout.filling"
+        v-model:stamp="stamp"
+        :nudge="nudge"
+        @done="filling = false"
+      />
+      <TabBar v-else>
+        <button
+          type="button"
+          class="tab-bar-action grid size-14 place-items-center rounded-full bg-black shadow-lg shadow-black/20"
+          aria-label="Shifts invullen"
+          title="Shifts invullen"
+          @click="filling = true"
+        >
+          <!-- The shifts' own colours, as in the grid -->
+          <span class="grid grid-cols-2 gap-[3px]" aria-hidden="true">
+            <span
+              v-for="t in store.shiftTypes.slice(0, 4)"
+              :key="t.id"
+              class="size-2.5 rounded-[3px]"
+              :style="{ backgroundColor: t.bg }"
+            />
+          </span>
+        </button>
+      </TabBar>
+    </div>
 
     <!-- Undo, or a warning: a banner at the top, clear of the thumb-zone controls -->
     <div

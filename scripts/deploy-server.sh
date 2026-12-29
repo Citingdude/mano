@@ -1,10 +1,26 @@
 #!/usr/bin/env bash
 # Runs on the server (the GitHub deploy workflow calls it over SSH, after checking out the
 # commit to deploy): installs the API's dependencies and (re)starts it with pm2.
-# Safe to run by hand too: `bash scripts/deploy-server.sh` from the checkout.
+# Safe to run by hand too: `bash scripts/deploy-server.sh` from the checkout. For staging:
+# `MANO_PM2_NAME=mano-api-staging bash scripts/deploy-server.sh`.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+
+# The pm2 process to (re)start: mano-api for production, mano-api-staging for staging
+export MANO_PM2_NAME="${MANO_PM2_NAME:-mano-api}"
+NAME="$MANO_PM2_NAME"
+
+# Where the API listens. Read it the way Node's --env-file does: the last MANO_ADDR wins, and
+# a trailing "# comment" and quotes are not part of the value
+ADDR="$(grep -E '^[[:space:]]*MANO_ADDR=' api/.env 2>/dev/null | tail -n 1 | cut -d= -f2- \
+  | sed -E 's/[[:space:]]+#.*$//' | tr -d '"'"'"' [:space:]' || true)"
+if [ -z "$ADDR" ] && [ "$NAME" != mano-api ]; then
+  # On the default port the health check below would get its answer from production
+  echo "set MANO_ADDR in $PWD/api/.env: $NAME needs a port of its own" >&2
+  exit 1
+fi
+ADDR="${ADDR:-127.0.0.1:3000}"
 
 # A non-interactive SSH session doesn't read ~/.bashrc, so load nvm (if used) ourselves and
 # switch to the Node version in .nvmrc
@@ -28,24 +44,31 @@ if [ -z "$PM2" ]; then
   exit 1
 fi
 
+# pm2 finds processes by name only: without this check, running this from the staging checkout
+# with production's name would replace production
+RUNNING_IN="$("$PM2" jlist 2>/dev/null | node -e '
+  const line = require("node:fs").readFileSync(0, "utf8").split("\n").find((l) => l.startsWith("[{"))
+  const app = JSON.parse(line ?? "[]").find((a) => a.name === process.env.MANO_PM2_NAME)
+  if (app) console.log(app.pm2_env.pm_cwd)
+')"
+if [ -n "$RUNNING_IN" ] && [ -d "$RUNNING_IN" ] && [ ! "$RUNNING_IN" -ef api ]; then
+  echo "$NAME already runs from $RUNNING_IN, not from $PWD/api; is MANO_PM2_NAME right?" >&2
+  exit 1
+fi
+
 # Run the API with this Node, whichever Node pm2 itself runs on
 export MANO_NODE="$(command -v node)"
 "$PM2" startOrRestart api/ecosystem.config.cjs --update-env
 "$PM2" save >/dev/null
 
 # Wait until the API answers, so a broken deploy fails the workflow
-# Read it the way Node's --env-file does: the last MANO_ADDR wins, and a trailing
-# "# comment" and quotes are not part of the value
-ADDR="$(grep -E '^[[:space:]]*MANO_ADDR=' api/.env 2>/dev/null | tail -n 1 | cut -d= -f2- \
-  | sed -E 's/[[:space:]]+#.*$//' | tr -d '"'"'"' [:space:]' || true)"
-ADDR="${ADDR:-127.0.0.1:3000}"
 for _ in $(seq 1 15); do
   if curl -fsS -o /dev/null "http://$ADDR/api/health"; then
-    echo "API is up on $ADDR"
+    echo "$NAME is up on $ADDR"
     exit 0
   fi
   sleep 1
 done
-echo "API did not come up on $ADDR; recent logs:" >&2
-"$PM2" logs mano-api --lines 40 --nostream >&2 || true
+echo "$NAME did not come up on $ADDR; recent logs:" >&2
+"$PM2" logs "$NAME" --lines 40 --nostream >&2 || true
 exit 1

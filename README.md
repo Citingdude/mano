@@ -58,12 +58,33 @@ The database is `api/mano.db` (or `MANO_DATABASE_URL`); the server listens on
 
 ## Deploy
 
-Every push to `main` (a merged PR) deploys automatically
-([.github/workflows/deploy.yml](.github/workflows/deploy.yml)): it runs the tests, builds
-the web app, then over SSH updates the checkout on the server, installs and restarts the
-API with pm2 ([scripts/deploy-server.sh](scripts/deploy-server.sh)), and copies
-`web/dist/` to `/var/www/mano`. nginx serves that folder and passes `/api/` to the API, so
-both share one domain. The Actions tab also has a **Run workflow** button.
+There are two copies of Mano on the server:
+
+| | Staging | Production |
+|---|---|---|
+| Address | https://staging.mano.vibefusion.be | https://mano.vibefusion.be |
+| Checkout | `~/mano-staging` | `~/mano` |
+| Web files | `/var/www/mano-staging` | `/var/www/mano` |
+| pm2 process | `mano-api-staging` | `mano-api` |
+
+Every push to `main` (a merged PR) runs [deploy.yml](.github/workflows/deploy.yml):
+
+1. Test the API and build the web app.
+2. Deploy to staging.
+3. Wait for approval: open the run in the Actions tab → **Review deployments** →
+   `production` → **Approve and deploy**.
+4. Deploy the same commit to production.
+
+If several runs are waiting, approve the newest and reject the others: approving an older
+one afterwards puts that older version back in production.
+
+To try a branch on staging before merging it: Actions → Deploy → **Run workflow** → pick the
+branch. Only `main` can continue to production.
+
+Each deploy ([deploy-to.yml](.github/workflows/deploy-to.yml)) updates the checkout on the
+server over SSH, installs and restarts the API with pm2
+([scripts/deploy-server.sh](scripts/deploy-server.sh)), and copies the web build. nginx
+serves that and passes `/api/` to the API, so both share one domain.
 
 ### One-time setup
 
@@ -85,10 +106,78 @@ In GitHub, Settings → Secrets and variables → Actions:
 | `DEPLOY_USER` | the SSH user, e.g. `glenn` |
 
 Optional variables (defaults in brackets): `DEPLOY_PORT` (22), `DEPLOY_APP_DIR`
-(`~/mano`), `DEPLOY_WEB_DIR` (`/var/www/mano`).
+(`~/mano`), `DEPLOY_WEB_DIR` (`/var/www/mano`), `DEPLOY_STAGING_APP_DIR`
+(`~/mano-staging`), `DEPLOY_STAGING_WEB_DIR` (`/var/www/mano-staging`).
 
-The deploy resets the server checkout to the deployed commit: change files there only
-through git. `api/.env` and the database are not in git, so they stay.
+In GitHub, Settings → Environments → `production`: tick **Required reviewers** and add
+yourself. **Without this, production deploys right after staging, without asking.**
+
+The deploy resets the server checkouts to the deployed commit: change files there only
+through git. `api/.env` and the databases are not in git, so they stay.
+
+### One-time setup of staging
+
+Do this before the first deploy with staging: production waits for staging to succeed.
+
+1. DNS: an A record for `staging.mano.vibefusion.be` to the same address as
+   `mano.vibefusion.be`.
+
+2. On the server, as the same user as above, the checkout and folders:
+
+   ```sh
+   git clone https://github.com/Citingdude/mano.git ~/mano-staging
+   mkdir -p ~/mano-staging-data
+   sudo mkdir -p /var/www/mano-staging
+   sudo chown "$USER": /var/www/mano-staging
+   ```
+
+3. Create `~/mano-staging/api/.env`. Check that the port is free first
+   (`ss -ltn | grep 3001` prints nothing), and don't reuse production's password. The
+   database path must be absolute:
+
+   ```sh
+   MANO_ADDR=127.0.0.1:3001
+   MANO_DATABASE_URL=/home/<user>/mano-staging-data/mano.db
+   MANO_ADMIN_USERNAME=glenn
+   MANO_ADMIN_PASSWORD=<a new password>
+   MANO_ADMIN_NAME=Glenn
+   ```
+
+4. nginx: create `/etc/nginx/sites-available/mano-staging`. Compare it with production's
+   file, and copy any extra settings from there:
+
+   ```nginx
+   server {
+     listen 80;
+     server_name staging.mano.vibefusion.be;
+     root /var/www/mano-staging;
+
+     # Keep staging out of search engines
+     add_header X-Robots-Tag "noindex" always;
+     # Always check for a new version; without this, updates can arrive late
+     add_header Cache-Control "no-cache";
+
+     location / {
+       try_files $uri $uri/ /index.html;
+     }
+
+     location /api/ {
+       proxy_pass http://127.0.0.1:3001;
+       proxy_set_header Host $host;
+       proxy_set_header X-Real-IP $remote_addr;
+       proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+       proxy_set_header X-Forwarded-Proto $scheme;
+     }
+   }
+   ```
+
+   Switch it on, then get a certificate (once the DNS record works; this assumes certbot):
+
+   ```sh
+   sudo ln -s /etc/nginx/sites-available/mano-staging /etc/nginx/sites-enabled/
+   sudo nginx -t && sudo systemctl reload nginx
+   sudo certbot --nginx -d staging.mano.vibefusion.be
+   ```
 
 ## Install on iPhone
 

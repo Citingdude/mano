@@ -11,7 +11,8 @@
 module.exports = {
   apps: [
     {
-      name: 'mano-api',
+      // Staging runs next to production under its own name (scripts/deploy-server.sh sets it)
+      name: process.env.MANO_PM2_NAME || 'mano-api',
       cwd: __dirname,
       script: 'src/main.ts',
       // Node runs the .ts directly; say so, or pm2 picks an interpreter from the extension.
